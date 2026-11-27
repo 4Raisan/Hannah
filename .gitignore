@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+.vs/
+*.user
+*.pdb
+*.log
+dist/
+Release/**/*.exe
+Release/**/*.zip
+Release/**/*.dll
+Release/**/*.json
+Release/**/portable.flag
+Release/**/runtime/
