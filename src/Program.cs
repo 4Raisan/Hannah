@@ -59,5 +59,15 @@ internal sealed class HannahWindow : Form
         activity.EntryAdded += line => log.Items.Add(line);
         Controls.Add(log);
         activity.Record("Hannah started.");
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        Controls.Add(bar);
+        var drawer = new Button { Text = "Activity", Width = 110, Height = 36 };
+        drawer.Click += (_, _) =>
+        {
+            log.Visible = !log.Visible;
+            drawer.Text = "Activity";
+        };
+        activity.EntryAdded += _ => { if (!log.Visible) drawer.Text = "Activity •"; };
+        bar.Controls.Add(drawer);
     }
 }
