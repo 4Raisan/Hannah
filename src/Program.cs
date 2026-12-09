@@ -38,6 +38,7 @@ internal static class Program
 
 internal sealed class HannahWindow : Form
 {
+    private readonly ActivityLog activity = new();
     public HannahWindow(EventWaitHandle showSignal)
     {
         Text = "Hannah";
@@ -53,5 +54,10 @@ internal sealed class HannahWindow : Form
         };
         activation.Start();
         FormClosed += (_, _) => activation.Dispose();
+        var log = new ListBox { Dock = DockStyle.Fill };
+        log.Items.AddRange(activity.LoadRecent().ToArray());
+        activity.EntryAdded += line => log.Items.Add(line);
+        Controls.Add(log);
+        activity.Record("Hannah started.");
     }
 }
