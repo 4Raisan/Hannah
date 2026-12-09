@@ -18,16 +18,40 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new HannahWindow());
+        const string showEventName = @"Local\Hannah.AttendON.Show";
+        using var singleInstance = new Mutex(true, @"Local\Hannah.AttendON", out bool first);
+        if (!first)
+        {
+            try
+            {
+                using var signal = EventWaitHandle.OpenExisting(showEventName);
+                signal.Set();
+            }
+            catch (WaitHandleCannotBeOpenedException) { }
+            catch (UnauthorizedAccessException) { }
+            return;
+        }
+        using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
+        Application.Run(new HannahWindow(showSignal));
     }
 }
 
 internal sealed class HannahWindow : Form
 {
-    public HannahWindow()
+    public HannahWindow(EventWaitHandle showSignal)
     {
         Text = "Hannah";
         ClientSize = new Size(648, 480);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        var activation = new System.Windows.Forms.Timer { Interval = 300 };
+        activation.Tick += (_, _) =>
+        {
+            if (!showSignal.WaitOne(0)) return;
+            Show();
+            WindowState = FormWindowState.Normal;
+            Activate();
+        };
+        activation.Start();
+        FormClosed += (_, _) => activation.Dispose();
     }
 }
