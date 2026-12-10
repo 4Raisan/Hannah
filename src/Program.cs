@@ -49,6 +49,10 @@ internal static class Program
 internal sealed class HannahWindow : Form
 {
     private readonly ActivityLog activity = new();
+    internal static Size FitClient(Size work, int dpi, bool expanded) => new(
+        Math.Clamp(work.Width - Theme.Scale(24, dpi), 1, Theme.Scale(expanded ? 1048 : 648, dpi)),
+        Math.Clamp(work.Height - Theme.Scale(48, dpi), 1, Theme.Scale(704, dpi)));
+
     public HannahWindow(EventWaitHandle showSignal)
     {
         Text = "Hannah";
@@ -109,6 +113,10 @@ internal sealed class HannahWindow : Form
         AutoScroll = true;
         bar.WrapContents = true;
         MaximumSize = Screen.FromControl(this).WorkingArea.Size;
+        void ResizeForActivity() => ClientSize = FitClient(Screen.FromControl(this).WorkingArea.Size, DeviceDpi, log.Visible);
+        Shown += (_, _) => ResizeForActivity();
+        drawer.Click += (_, _) => ResizeForActivity();
+        DpiChanged += (_, _) => ResizeForActivity();
     }
 
     internal void HandleUiFailure(Exception error)
