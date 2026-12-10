@@ -79,7 +79,7 @@ internal sealed class HannahWindow : Form
         }
         log.Visible = settings.ActivityLogExpanded;
         FormClosing += (_, _) => Desktop.SaveSettings(settings with { ActivityLogExpanded = log.Visible });
-        var drawer = new Button { Text = "Activity", Width = 110, Height = 36 };
+        var drawer = new ModernButton { Text = "Activity", Width = 110, Height = 36 };
         drawer.Click += (_, _) =>
         {
             log.Visible = !log.Visible;
@@ -101,6 +101,9 @@ internal sealed class HannahWindow : Form
         };
         theme.SelectedIndex = (int)settings.Theme;
         bar.Controls.Add(theme);
+        var status = new StatusPill { Width = 120, Height = 36 };
+        status.SetState("Idle");
+        bar.Controls.Add(status);
     }
 
     internal void HandleUiFailure(Exception error)

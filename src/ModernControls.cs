@@ -269,3 +269,399 @@ internal sealed class BufferedFlowLayoutPanel : FlowLayoutPanel
         SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
     }
 }
+
+internal enum CardSurface { Card, Input, Terminal }
+
+/// <summary>Rounded container card tracking the active theme palette.</summary>
+internal sealed class CardPanel : Panel
+{
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal CardSurface Surface { get; set; } = CardSurface.Card;
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal float CornerRadius { get; set; } = 11f;
+
+    public CardPanel()
+    {
+        DoubleBuffered = true;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    }
+
+    private Color FillColor => Surface switch
+    {
+        CardSurface.Input => Theme.Current.Input,
+        CardSurface.Terminal => Theme.Current.Terminal,
+        _ => Theme.Current.Card
+    };
+
+    private Color StrokeColor => Surface == CardSurface.Input ? Theme.Current.InputBorder : Theme.Current.CardBorder;
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Parent?.BackColor ?? Theme.Current.Canvas);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var rect = new RectangleF(0.5f, 0.5f, Math.Max(1, Width - 2), Math.Max(1, Height - 2));
+        using var path = Theme.RoundedRect(rect, CornerRadius);
+        using var fill = new SolidBrush(FillColor);
+        using var border = new Pen(StrokeColor, 1f);
+        e.Graphics.FillPath(fill, path);
+        e.Graphics.DrawPath(border, path);
+        base.OnPaint(e);
+    }
+}
+
+internal enum ButtonKind
+{
+    Primary,
+    Secondary,
+    Danger,
+    Subtle,
+    CopyIcon,
+    CollapseIcon,
+    ThemeDark,
+    ThemeLight,
+    ThemeLeaf
+}
+
+/// <summary>Modern rounded button supporting vector icons, theme pills, and native UIA Button semantics.</summary>
+internal sealed class ModernButton : Button
+{
+    private readonly System.Windows.Forms.Timer copiedTimer = new() { Interval = 1200 };
+    private bool hovered;
+    private bool pressed;
+    private bool showCopiedCheck;
+    private bool selected;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal ButtonKind Kind { get; set; } = ButtonKind.Secondary;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool Selected
+    {
+        get => selected;
+        set { if (selected != value) { selected = value; Invalidate(); } }
+    }
+
+    public ModernButton()
+    {
+        DoubleBuffered = true;
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        Cursor = Cursors.Hand;
+        UseVisualStyleBackColor = false;
+        copiedTimer.Tick += (_, _) =>
+        {
+            copiedTimer.Stop();
+            showCopiedCheck = false;
+            Invalidate();
+        };
+    }
+
+    internal void ShowCopied()
+    {
+        showCopiedCheck = true;
+        copiedTimer.Stop();
+        copiedTimer.Start();
+        Invalidate();
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hovered = false; pressed = false; Invalidate(); base.OnMouseLeave(e); }
+    protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { pressed = true; Invalidate(); } base.OnMouseDown(e); }
+    protected override void OnMouseUp(MouseEventArgs e) { pressed = false; Invalidate(); base.OnMouseUp(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        g.Clear(Parent?.BackColor ?? Theme.Current.Card);
+
+        var (bg, fg, border) = ResolveColors();
+        var rect = new RectangleF(0.5f, 0.5f, Math.Max(1, Width - 2), Math.Max(1, Height - 2));
+        using var path = Theme.RoundedRect(rect, 8f);
+        using var fill = new SolidBrush(bg);
+        using var pen = new Pen(border, selected ? 1.5f : 1f);
+        g.FillPath(fill, path);
+        g.DrawPath(pen, path);
+
+        if (Focused)
+        {
+            var focusRect = new RectangleF(2.5f, 2.5f, Math.Max(1, Width - 6), Math.Max(1, Height - 6));
+            using var focusPath = Theme.RoundedRect(focusRect, 6f);
+            using var focusPen = new Pen(Color.FromArgb(140, Theme.Current.Accent), 1f);
+            g.DrawPath(focusPen, focusPath);
+        }
+
+        switch (Kind)
+        {
+            case ButtonKind.CopyIcon:
+                DrawCopyIcon(g, fg, bg);
+                return;
+            case ButtonKind.CollapseIcon:
+                DrawCollapseIcon(g, fg);
+                return;
+            case ButtonKind.ThemeDark:
+                DrawMoonIcon(g, fg, bg);
+                return;
+            case ButtonKind.ThemeLight:
+                DrawSunIcon(g, fg);
+                return;
+            case ButtonKind.ThemeLeaf:
+                DrawLeafIcon(g, fg);
+                return;
+        }
+
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, fg,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+
+    private void DrawCopyIcon(Graphics g, Color fg, Color bg)
+    {
+        float cx = Width / 2f;
+        float cy = Height / 2f;
+        if (showCopiedCheck)
+        {
+            using var checkPen = new Pen(Theme.Current.Accent, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(checkPen, [
+                new PointF(cx - 5.5f, cy + 0.5f),
+                new PointF(cx - 1.5f, cy + 4.5f),
+                new PointF(cx + 6f, cy - 4f)
+            ]);
+            return;
+        }
+        using var pen = new Pen(fg, 1.5f) { LineJoin = LineJoin.Round };
+        var back = new RectangleF(cx - 2.5f, cy - 6f, 8.5f, 9.5f);
+        using var backPath = Theme.RoundedRect(back, 1.5f);
+        g.DrawPath(pen, backPath);
+
+        var front = new RectangleF(cx - 6f, cy - 2.5f, 8.5f, 9.5f);
+        using var frontPath = Theme.RoundedRect(front, 1.5f);
+        using var mask = new SolidBrush(bg);
+        g.FillPath(mask, frontPath);
+        g.DrawPath(pen, frontPath);
+    }
+
+    private void DrawCollapseIcon(Graphics g, Color fg)
+    {
+        float cx = Width / 2f;
+        float cy = Height / 2f;
+        using var pen = new Pen(fg, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        g.DrawLines(pen, [new PointF(cx + 4.5f, cy - 4.5f), new PointF(cx, cy), new PointF(cx + 4.5f, cy + 4.5f)]);
+        g.DrawLines(pen, [new PointF(cx - 0.5f, cy - 4.5f), new PointF(cx - 5f, cy), new PointF(cx - 0.5f, cy + 4.5f)]);
+    }
+
+    private void DrawMoonIcon(Graphics g, Color fg, Color bg)
+    {
+        float cx = Width / 2f;
+        float cy = Height / 2f;
+        using var moon = new SolidBrush(fg);
+        using var cutout = new SolidBrush(bg);
+        g.FillEllipse(moon, cx - 5.5f, cy - 5.5f, 11f, 11f);
+        g.FillEllipse(cutout, cx - 1.5f, cy - 7f, 9.5f, 9.5f);
+    }
+
+    private void DrawSunIcon(Graphics g, Color fg)
+    {
+        float cx = Width / 2f;
+        float cy = Height / 2f;
+        using var core = new SolidBrush(fg);
+        using var ray = new Pen(fg, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.FillEllipse(core, cx - 3.2f, cy - 3.2f, 6.4f, 6.4f);
+        for (int i = 0; i < 8; i++)
+        {
+            double angle = i * Math.PI / 4.0;
+            float x1 = cx + (float)(Math.Cos(angle) * 5.2);
+            float y1 = cy + (float)(Math.Sin(angle) * 5.2);
+            float x2 = cx + (float)(Math.Cos(angle) * 7.2);
+            float y2 = cy + (float)(Math.Sin(angle) * 7.2);
+            g.DrawLine(ray, x1, y1, x2, y2);
+        }
+    }
+
+    private void DrawLeafIcon(Graphics g, Color fg)
+    {
+        float cx = Width / 2f;
+        float cy = Height / 2f;
+        using var path = new GraphicsPath();
+        path.AddBezier(
+            new PointF(cx - 5.5f, cy + 4.5f),
+            new PointF(cx - 6.5f, cy - 4.5f),
+            new PointF(cx + 1.5f, cy - 6.5f),
+            new PointF(cx + 6f, cy - 5.5f));
+        path.AddBezier(
+            new PointF(cx + 6f, cy - 5.5f),
+            new PointF(cx + 6.5f, cy + 1.5f),
+            new PointF(cx + 2f, cy + 6f),
+            new PointF(cx - 5.5f, cy + 4.5f));
+        path.CloseFigure();
+
+        Color leafColor = selected ? fg : Color.FromArgb(46, 168, 96);
+        using var pen = new Pen(leafColor, 1.6f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var fill = new SolidBrush(Color.FromArgb(selected ? 90 : 50, leafColor));
+        g.FillPath(fill, path);
+        g.DrawPath(pen, path);
+        g.DrawLine(pen, cx - 6f, cy + 5.5f, cx + 2.5f, cy - 2f);
+    }
+
+    private (Color Bg, Color Fg, Color Border) ResolveColors()
+    {
+        var p = Theme.Current;
+        if (!Enabled)
+            return (p.DisabledBg, p.DisabledFg, p.DisabledBorder);
+
+        if (Kind is ButtonKind.ThemeDark or ButtonKind.ThemeLight or ButtonKind.ThemeLeaf)
+        {
+            if (selected)
+                return (p.Primary, p.PrimaryInk, p.Primary);
+            return (hovered ? p.SecondaryHover : p.Card, p.TextMuted, hovered ? p.Accent : p.CardBorder);
+        }
+
+        if (Kind is ButtonKind.Secondary or ButtonKind.Subtle && selected)
+            return (pressed ? p.CardBorder : hovered ? p.SecondaryHover : p.SecondaryBg, p.Accent, p.Accent);
+
+        return Kind switch
+        {
+            ButtonKind.Primary => (
+                pressed ? p.Primary : hovered ? p.PrimaryHover : p.Primary,
+                p.PrimaryInk,
+                p.Primary),
+            ButtonKind.Danger => (
+                pressed ? p.Danger : hovered ? p.DangerHover : p.Danger,
+                Color.White,
+                p.Danger),
+            ButtonKind.Subtle or ButtonKind.CopyIcon or ButtonKind.CollapseIcon => (
+                pressed ? p.CardBorder : hovered ? p.SecondaryHover : p.SecondaryBg,
+                p.TextPrimary,
+                hovered ? p.Accent : p.SecondaryBorder),
+            _ => (
+                pressed ? p.CardBorder : hovered ? p.SecondaryHover : p.SecondaryBg,
+                p.TextPrimary,
+                hovered ? p.Accent : p.SecondaryBorder)
+        };
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) copiedTimer.Dispose();
+        base.Dispose(disposing);
+    }
+}
+
+internal sealed class ActivityLogRail : Button
+{
+    private bool hovered;
+    private bool hasUnread;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal bool HasUnread
+    {
+        get => hasUnread;
+        set { if (hasUnread != value) { hasUnread = value; Invalidate(); } }
+    }
+
+    public ActivityLogRail()
+    {
+        DoubleBuffered = true;
+        FlatStyle = FlatStyle.Flat;
+        FlatAppearance.BorderSize = 0;
+        Cursor = Cursors.Hand;
+        UseVisualStyleBackColor = false;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        var p = Theme.Current;
+        g.Clear(Parent?.BackColor ?? p.Canvas);
+
+        var rect = new RectangleF(0.5f, 0.5f, Math.Max(1, Width - 2), Math.Max(1, Height - 2));
+        using var path = Theme.RoundedRect(rect, 11f);
+        using var fill = new SolidBrush(hovered ? p.CardHover : p.Card);
+        using var border = new Pen(hovered ? p.Accent : p.CardBorder, 1f);
+        g.FillPath(fill, path);
+        g.DrawPath(border, path);
+
+        float cx = Width / 2f;
+        float topY = 22f;
+        using var chev = new Pen(p.Accent, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        g.DrawLines(chev, [new PointF(cx - 5f, topY - 4f), new PointF(cx - 1f, topY), new PointF(cx - 5f, topY + 4f)]);
+        g.DrawLines(chev, [new PointF(cx + 0.5f, topY - 4f), new PointF(cx + 4.5f, topY), new PointF(cx + 0.5f, topY + 4f)]);
+
+        if (hasUnread)
+        {
+            using var dot = new SolidBrush(p.Warn);
+            g.FillEllipse(dot, cx - 4f, topY + 13f, 8f, 8f);
+        }
+
+        using var labelFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+        using var labelBrush = new SolidBrush(hovered ? p.TextPrimary : p.TextMuted);
+        var state = g.Save();
+        g.TranslateTransform(cx, Height / 2f + 16f);
+        g.RotateTransform(-90f);
+        var sz = g.MeasureString("Activity log", labelFont);
+        g.DrawString("Activity log", labelFont, labelBrush, -sz.Width / 2f, -sz.Height / 2f);
+        g.Restore(state);
+    }
+}
+
+/// <summary>Compact colored status pill in the top header.</summary>
+internal sealed class StatusPill : Control
+{
+    private Color dotColor = Theme.Current.TextMuted;
+    private string label = "Idle";
+    private bool useDefaultMuted = true;
+
+    public StatusPill()
+    {
+        DoubleBuffered = true;
+        AccessibleName = "Hannah status";
+        Size = new Size(116, 28);
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    }
+
+    internal void SetState(string text, Color? dot = null)
+    {
+        bool muted = dot == null;
+        Color resolved = dot ?? Theme.Current.TextMuted;
+        if (label == text && useDefaultMuted == muted && dotColor == resolved) return;
+        label = text;
+        useDefaultMuted = muted;
+        dotColor = resolved;
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        var p = Theme.Current;
+        g.Clear(Parent?.BackColor ?? p.Canvas);
+
+        var rect = new RectangleF(0.5f, 0.5f, Width - 2f, Height - 2f);
+        using var path = Theme.RoundedRect(rect, (Height - 2f) / 2f);
+        using var fill = new SolidBrush(p.Card);
+        using var border = new Pen(p.CardBorder, 1f);
+        g.FillPath(fill, path);
+        g.DrawPath(border, path);
+
+        float dotSize = Math.Max(7f, Height * 0.27f);
+        Color activeDot = useDefaultMuted ? p.TextMuted : dotColor;
+        using var dotBrush = new SolidBrush(activeDot);
+        g.FillEllipse(dotBrush, Height * 0.36f, (Height - dotSize) / 2f, dotSize, dotSize);
+
+        using var font = new Font("Segoe UI", 8.75f, FontStyle.Bold);
+        int textLeft = (int)(Height * 0.72f);
+        TextRenderer.DrawText(g, label, font, new Rectangle(textLeft, 0, Math.Max(20, Width - textLeft - 8), Height), p.TextPrimary,
+            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+}
