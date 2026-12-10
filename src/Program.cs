@@ -87,6 +87,20 @@ internal sealed class HannahWindow : Form
         };
         activity.EntryAdded += _ => { if (!log.Visible) drawer.Text = "Activity •"; };
         bar.Controls.Add(drawer);
+        var theme = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+        theme.Items.AddRange(Enum.GetNames<ThemeMode>());
+        theme.SelectedIndexChanged += (_, _) =>
+        {
+            Theme.Mode = (ThemeMode)theme.SelectedIndex;
+            settings = settings with { Theme = Theme.Mode };
+            var palette = Theme.Current;
+            BackColor = palette.Canvas;
+            log.BackColor = palette.Terminal;
+            log.ForeColor = palette.TextPrimary;
+            Invalidate(true);
+        };
+        theme.SelectedIndex = (int)settings.Theme;
+        bar.Controls.Add(theme);
     }
 
     internal void HandleUiFailure(Exception error)
