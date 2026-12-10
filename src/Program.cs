@@ -104,6 +104,8 @@ internal sealed class HannahWindow : Form
         var status = new StatusPill { Width = 120, Height = 36 };
         status.SetState("Idle");
         bar.Controls.Add(status);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        DpiChanged += (_, _) => PerformLayout();
     }
 
     internal void HandleUiFailure(Exception error)
