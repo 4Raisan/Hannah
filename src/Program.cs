@@ -72,6 +72,11 @@ internal sealed class HannahWindow : Form
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
         Controls.Add(bar);
         var settings = Desktop.LoadSettings();
+        if (!File.Exists(Desktop.DefaultSettingsPath))
+        {
+            Desktop.SaveSettings(settings);
+            activity.Record("First-run setup complete.");
+        }
         log.Visible = settings.ActivityLogExpanded;
         FormClosing += (_, _) => Desktop.SaveSettings(settings with { ActivityLogExpanded = log.Visible });
         var drawer = new Button { Text = "Activity", Width = 110, Height = 36 };
