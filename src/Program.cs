@@ -228,17 +228,26 @@ internal static partial class Desktop
         EnumWindows((handle, _) =>
         {
             GetWindowThreadProcessId(handle, out uint process);
-            if (!sources.TryGetValue(process, out bool replay) || !IsWindowVisible(handle)) return true;
+            if (!sources.TryGetValue(process, out bool replay) || !IsWindowVisible(handle) || IsIconic(handle)) return true;
+            long exStyle = GetWindowLongPtr(handle, GwlExStyle).ToInt64();
+            if ((exStyle & (WsExTransparent | WsExToolWindow)) != 0) return true;
             var title = new System.Text.StringBuilder(256);
             GetWindowText(handle, title, title.Capacity);
             string name = title.ToString().Trim();
             if (name.Length == 0) return true;
             bool hasRect = GetClientRect(handle, out var rect);
+            if (!replay && (!IsZoomSourceTitle(name) || !hasRect || rect.Width < 320 || rect.Height < 200))
+                return true;
             windows.Add(new(handle, name, replay));
             return true;
         }, 0);
         return windows.OrderBy(window => window.IsReplay).ToList();
     }
+
+    private static bool IsZoomSourceTitle(string title) => title.ToUpperInvariant() is not
+        ("NOTIFICATION" or "ZOOM NOTIFICATION" or "ZOOM WORKPLACE" or "ZOOM" or "ZOOMPTUISHADOW" or "CAPTIONWINDOW" or
+         "ZOOM CHAT" or "ZOOM TEAM CHAT" or "CHAT" or "PARTICIPANTS" or "SETTINGS" or "ZOOM SETTINGS" or
+         "ZOOM MEETING CHAT" or "ZOOM WEBINAR CHAT" or "ZOOM CAPTIONS");
 
     internal static string DefaultSettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hannah", "settings.txt");
