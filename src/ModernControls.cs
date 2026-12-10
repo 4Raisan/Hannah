@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace Hannah;
 
-internal enum ThemeMode { Dark, Light }
+internal enum ThemeMode { Dark, Light, Leaf }
 
 internal sealed record ThemePalette(
     Color Canvas,
@@ -137,6 +137,48 @@ internal static class Theme
         IsDarkTitleBar: false,
         CaptionColorRef: 0x00EDF0E9);
 
+    private static readonly ThemePalette LeafPalette = new(
+        Canvas: Color.FromArgb(18, 44, 30),
+        Card: Color.FromArgb(27, 62, 43),
+        CardHover: Color.FromArgb(36, 79, 55),
+        CardBorder: Color.FromArgb(58, 114, 82),
+        CardBorderStrong: Color.FromArgb(92, 166, 122),
+        Input: Color.FromArgb(22, 50, 35),
+        InputBorder: Color.FromArgb(70, 134, 96),
+        Terminal: Color.FromArgb(13, 32, 22),
+        PopupBg: Color.FromArgb(21, 49, 34),
+        PopupHeaderBg: Color.FromArgb(29, 66, 46),
+        PopupItemBg: Color.FromArgb(32, 72, 50),
+        PopupItemHover: Color.FromArgb(43, 94, 66),
+        PopupItemSelected: Color.FromArgb(50, 110, 74),
+        PopupItemBorder: Color.FromArgb(68, 128, 92),
+        PopupBorder: Color.FromArgb(148, 238, 168),
+        ScrollTrack: Color.FromArgb(24, 55, 38),
+        ScrollThumb: Color.FromArgb(78, 136, 102),
+        ScrollThumbHover: Color.FromArgb(148, 238, 168),
+        ScrimColor: Color.FromArgb(7, 19, 13),
+        ScrimOpacity: 0.48,
+        Primary: Color.FromArgb(134, 239, 172),
+        PrimaryHover: Color.FromArgb(167, 246, 196),
+        PrimaryInk: Color.FromArgb(10, 34, 21),
+        Accent: Color.FromArgb(134, 239, 172),
+        AccentSoft: Color.FromArgb(40, 134, 239, 172),
+        SecondaryBg: Color.FromArgb(33, 74, 52),
+        SecondaryHover: Color.FromArgb(45, 94, 68),
+        SecondaryBorder: Color.FromArgb(74, 140, 102),
+        DisabledBg: Color.FromArgb(20, 46, 32),
+        DisabledFg: Color.FromArgb(102, 145, 120),
+        DisabledBorder: Color.FromArgb(42, 82, 60),
+        TextPrimary: Color.FromArgb(238, 252, 243),
+        TextMuted: Color.FromArgb(160, 210, 180),
+        Danger: Color.FromArgb(224, 72, 72),
+        DangerHover: Color.FromArgb(242, 96, 96),
+        Warn: Color.FromArgb(251, 191, 36),
+        Info: Color.FromArgb(74, 222, 198),
+        ActiveGreen: Color.FromArgb(52, 211, 153),
+        IsDarkTitleBar: true,
+        CaptionColorRef: 0x001E2C12);
+
     private static ThemeMode mode = ThemeMode.Dark;
 
     internal static ThemeMode Mode
@@ -148,6 +190,7 @@ internal static class Theme
             Current = value switch
             {
                 ThemeMode.Light => LightPalette,
+                ThemeMode.Leaf => LeafPalette,
                 _ => DarkPalette
             };
         }
