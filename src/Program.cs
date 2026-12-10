@@ -106,6 +106,9 @@ internal sealed class HannahWindow : Form
         bar.Controls.Add(status);
         AutoScaleMode = AutoScaleMode.Dpi;
         DpiChanged += (_, _) => PerformLayout();
+        AutoScroll = true;
+        bar.WrapContents = true;
+        MaximumSize = Screen.FromControl(this).WorkingArea.Size;
     }
 
     internal void HandleUiFailure(Exception error)
