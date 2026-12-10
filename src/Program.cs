@@ -117,6 +117,9 @@ internal sealed class HannahWindow : Form
         Shown += (_, _) => ResizeForActivity();
         drawer.Click += (_, _) => ResizeForActivity();
         DpiChanged += (_, _) => ResizeForActivity();
+        var sources = new ComboBox { Width = 320, DropDownStyle = ComboBoxStyle.DropDownList };
+        bar.Controls.Add(sources);
+        sources.Items.AddRange(Desktop.SourceWindows().ToArray());
     }
 
     internal void HandleUiFailure(Exception error)
@@ -145,6 +148,15 @@ internal sealed class HannahWindow : Form
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) { }
     }
 }
+
+internal sealed record CaptureWindow(nint Handle, string Title, bool IsReplay, string? DisplayDevice = null, Size Resolution = default)
+{
+    internal bool CapturesDesktopPixels => DisplayDevice != null;
+    internal string KindLabel => DisplayDevice != null ? "Display" : IsReplay ? "VLC" : "Zoom";
+    internal string SizeLabel => Resolution.Width > 0 && Resolution.Height > 0 ? $"{Resolution.Width} × {Resolution.Height}" : "";
+    public override string ToString() => DisplayDevice != null ? Title : (IsReplay ? "VLC · " : "Zoom window · ") + Title;
+}
+
 internal sealed record SoundTrack(string Name, string? FilePath)
 {
     public override string ToString() => Name;
@@ -162,6 +174,71 @@ internal static partial class Desktop
     private const string AttendOnLocationKey = "AttendOnLocation=";
     private const string ActivityLogExpandedKey = "ActivityLogExpanded=";
     private const string ThemeKey = "Theme=";
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+        public int Width => Right - Left;
+        public int Height => Bottom - Top;
+        public Size Size => new(Width, Height);
+    }
+
+    private delegate bool WindowVisitor(nint handle, nint argument);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(WindowVisitor callback, nint argument);
+    [DllImport("user32.dll")] internal static extern bool IsWindow(nint handle);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint handle);
+    [DllImport("user32.dll")] internal static extern bool IsIconic(nint handle);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(nint handle, out NativeRect rect);
+    [DllImport("user32.dll")] private static extern bool ClientToScreen(nint handle, ref Point origin);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint handle, out uint process);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(nint handle, System.Text.StringBuilder title, int capacity);
+    [DllImport("user32.dll")] internal static extern bool SetForegroundWindow(nint handle);
+    [DllImport("user32.dll")] internal static extern bool ShowWindowAsync(nint handle, int command);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")] private static extern nint GetWindowLongPtr(nint handle, int index);
+
+    private const int GwlExStyle = -20;
+    private const long WsExTransparent = 0x00000020L;
+    private const long WsExToolWindow = 0x00000080L;
+
+    internal static bool TryGetClientSize(nint handle, out Size size)
+    {
+        if (GetClientRect(handle, out var rect))
+        {
+            size = rect.Size;
+            return true;
+        }
+        size = Size.Empty;
+        return false;
+    }
+    internal static List<CaptureWindow> SourceWindows()
+    {
+        var windows = new List<CaptureWindow>();
+        var sources = new Dictionary<uint, bool>();
+        foreach (string name in new[] { "Zoom", "vlc" })
+        {
+            foreach (var process in Process.GetProcessesByName(name))
+            {
+                using (process) sources[(uint)process.Id] = name == "vlc";
+            }
+        }
+        EnumWindows((handle, _) =>
+        {
+            GetWindowThreadProcessId(handle, out uint process);
+            if (!sources.TryGetValue(process, out bool replay) || !IsWindowVisible(handle)) return true;
+            var title = new System.Text.StringBuilder(256);
+            GetWindowText(handle, title, title.Capacity);
+            string name = title.ToString().Trim();
+            if (name.Length == 0) return true;
+            bool hasRect = GetClientRect(handle, out var rect);
+            windows.Add(new(handle, name, replay));
+            return true;
+        }, 0);
+        return windows.OrderBy(window => window.IsReplay).ToList();
+    }
 
     internal static string DefaultSettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hannah", "settings.txt");
