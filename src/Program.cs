@@ -71,6 +71,9 @@ internal sealed class HannahWindow : Form
         activity.Record("Hannah started.");
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
         Controls.Add(bar);
+        var settings = Desktop.LoadSettings();
+        log.Visible = settings.ActivityLogExpanded;
+        FormClosing += (_, _) => Desktop.SaveSettings(settings with { ActivityLogExpanded = log.Visible });
         var drawer = new Button { Text = "Activity", Width = 110, Height = 36 };
         drawer.Click += (_, _) =>
         {
@@ -106,4 +109,108 @@ internal sealed class HannahWindow : Form
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) { }
     }
+}
+internal sealed record SoundTrack(string Name, string? FilePath)
+{
+    public override string ToString() => Name;
+}
+
+internal sealed record HannahSettings(string? WarningSound, int WarningVolume, string? AttendOnLocation, bool ActivityLogExpanded = false, ThemeMode Theme = ThemeMode.Dark);
+
+internal static partial class Desktop
+{
+    private static readonly string[] SupportedAudioExtensions =
+        [".mp3", ".wav", ".flac", ".m4a", ".ogg", ".aac", ".wma", ".opus"];
+    private const string BuiltinSentinel = "BUILTIN";
+    private const string WarningSoundKey = "WarningSound=";
+    private const string WarningVolumeKey = "WarningVolume=";
+    private const string AttendOnLocationKey = "AttendOnLocation=";
+    private const string ActivityLogExpandedKey = "ActivityLogExpanded=";
+    private const string ThemeKey = "Theme=";
+
+    internal static string DefaultSettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hannah", "settings.txt");
+
+    internal static HannahSettings LoadSettings(string? settingsPath = null)
+    {
+        string path = settingsPath ?? DefaultSettingsPath;
+        string? sound = null;
+        int volume = 100;
+        string? attendLocation = null;
+        bool activityExpanded = false;
+        ThemeMode theme = ThemeMode.Dark;
+        try
+        {
+            if (!File.Exists(path)) return new(sound, volume, attendLocation, activityExpanded, theme);
+            foreach (var raw in File.ReadAllLines(path))
+            {
+                var line = raw.Trim();
+                if (line.StartsWith(WarningSoundKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    var value = line[WarningSoundKey.Length..].Trim();
+                    if (value.Equals(BuiltinSentinel, StringComparison.OrdinalIgnoreCase)) sound = "";
+                    else if (File.Exists(value)) sound = value;
+                }
+                else if (line.StartsWith(WarningVolumeKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (int.TryParse(line[WarningVolumeKey.Length..].Trim(), out int parsed))
+                        volume = Math.Clamp(parsed, 0, 100);
+                }
+                else if (line.StartsWith(AttendOnLocationKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    var value = line[AttendOnLocationKey.Length..].Trim();
+                    if (!string.IsNullOrWhiteSpace(value)) attendLocation = value;
+                }
+                else if (line.StartsWith(ActivityLogExpandedKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (bool.TryParse(line[ActivityLogExpandedKey.Length..].Trim(), out bool parsedExpanded))
+                        activityExpanded = parsedExpanded;
+                }
+                else if (line.StartsWith(ThemeKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Enum.TryParse<ThemeMode>(line[ThemeKey.Length..].Trim(), ignoreCase: true, out var parsedTheme))
+                        theme = parsedTheme;
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return new(sound, volume, attendLocation, activityExpanded, theme);
+    }
+
+    internal static void SaveSettings(HannahSettings settings, string? settingsPath = null)
+    {
+        string path = settingsPath ?? DefaultSettingsPath;
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+
+            var lines = new List<string>();
+            if (File.Exists(path))
+            {
+                foreach (var raw in File.ReadAllLines(path))
+                {
+                    var trimmed = raw.Trim();
+                    if (trimmed.Length == 0 ||
+                        trimmed.StartsWith(WarningSoundKey, StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.StartsWith(WarningVolumeKey, StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.StartsWith(AttendOnLocationKey, StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.StartsWith(ActivityLogExpandedKey, StringComparison.OrdinalIgnoreCase) ||
+                        trimmed.StartsWith(ThemeKey, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    lines.Add(raw);
+                }
+            }
+            if (settings.WarningSound != null)
+                lines.Add(WarningSoundKey + (settings.WarningSound == "" ? BuiltinSentinel : settings.WarningSound));
+            lines.Add(WarningVolumeKey + Math.Clamp(settings.WarningVolume, 0, 100));
+            if (!string.IsNullOrWhiteSpace(settings.AttendOnLocation))
+                lines.Add(AttendOnLocationKey + settings.AttendOnLocation.Trim());
+            lines.Add(ActivityLogExpandedKey + (settings.ActivityLogExpanded ? "true" : "false"));
+            lines.Add(ThemeKey + settings.Theme);
+            File.WriteAllLines(path, lines);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
 }
