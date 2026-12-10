@@ -32,7 +32,17 @@ internal static class Program
             return;
         }
         using var showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
-        Application.Run(new HannahWindow(showSignal));
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        using var window = new HannahWindow(showSignal);
+        RunWindow(window);
+    }
+
+    internal static void RunWindow(HannahWindow window)
+    {
+        ThreadExceptionEventHandler onError = (_, eventArgs) => window.HandleUiFailure(eventArgs.Exception);
+        Application.ThreadException += onError;
+        try { Application.Run(window); }
+        finally { Application.ThreadException -= onError; }
     }
 }
 
@@ -69,5 +79,31 @@ internal sealed class HannahWindow : Form
         };
         activity.EntryAdded += _ => { if (!log.Visible) drawer.Text = "Activity •"; };
         bar.Controls.Add(drawer);
+    }
+
+    internal void HandleUiFailure(Exception error)
+    {
+        SaveFailure("UI", error);
+        activity.Record(error.Message, ActivityLevel.Error);
+    }
+
+    private static void SaveFailure(string stage, Exception error)
+    {
+        try
+        {
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hannah");
+            Directory.CreateDirectory(folder);
+            string report = $"{DateTimeOffset.Now:O}\n{stage}\n{error.GetType().FullName} (0x{error.HResult:X8})\n{error}";
+            File.WriteAllText(Path.Combine(folder, "last-error.txt"), report);
+
+            string historyPath = Path.Combine(folder, "error-history.log");
+            if (File.Exists(historyPath) && new FileInfo(historyPath).Length > 256 * 1024)
+            {
+                var tail = File.ReadAllLines(historyPath).TakeLast(200).ToArray();
+                File.WriteAllLines(historyPath, tail);
+            }
+            File.AppendAllText(historyPath, $"--- {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} [{stage}] ---\n{error}\n\n");
+        }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException) { }
     }
 }
