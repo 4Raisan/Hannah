@@ -122,7 +122,7 @@ internal sealed class HannahWindow : Form
         void RefreshSources()
         {
             sources.Items.Clear();
-            foreach (var item in Desktop.SourceWindows()) sources.Items.Add($"{item} {item.SizeLabel}");
+            foreach (var item in Desktop.CaptureSources()) sources.Items.Add($"{item} {item.SizeLabel}");
         }
         var refresh = new ModernButton { Text = "Refresh", Width = 95, Height = 36 };
         refresh.Click += (_, _) => RefreshSources();
@@ -250,6 +250,19 @@ internal static partial class Desktop
             return true;
         }, 0);
         return windows.OrderBy(window => window.IsReplay).ToList();
+    }
+
+    internal static List<CaptureWindow> CaptureSources()
+    {
+        var result = SourceWindows();
+        int index = 0;
+        foreach (var display in Screen.AllScreens)
+        {
+            string primary = display.Primary ? " · Primary" : "";
+            var size = display.Bounds.Size;
+            result.Add(new(0, $"Display {++index}{primary}", false, display.DeviceName, size));
+        }
+        return result;
     }
 
     private static bool IsZoomSourceTitle(string title) => title.ToUpperInvariant() is not
