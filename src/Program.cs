@@ -155,6 +155,9 @@ internal sealed class HannahWindow : Form
             finally { scan.Enabled = true; }
         };
         bar.Controls.Add(scan);
+        var portal = new ModernButton { Text = "Open AttendON", Width = 150, Height = 36 };
+        portal.Click += (_, _) => Process.Start(new ProcessStartInfo(AttendOn.FindDefaultLocation()) { UseShellExecute = true });
+        bar.Controls.Add(portal);
     }
 
     internal void HandleUiFailure(Exception error)
