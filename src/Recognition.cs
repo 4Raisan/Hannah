@@ -39,6 +39,18 @@ internal sealed class Recognition
         string rawText = result.Text ?? "";
         bool announcement = Regex.IsMatch(rawText, @"\bmark\s+(?:(?:your|the|our)\s+)?attendance\b", RegexOptions.IgnoreCase);
 
+        if ((otp == null || pin == null) && (hasQr || otp != null || pin != null))
+        {
+            using var retryCrop = CropLowerUpscaled(frame);
+            if (retryCrop != null)
+            {
+                var (retryResult, _, _, _) = await RecognizeBitmapAsync(retryCrop);
+                otp ??= DigitBeside(retryResult, "OTP", 4);
+                pin ??= DigitBeside(retryResult, "Verification", 2);
+                if (string.IsNullOrWhiteSpace(rawText)) rawText = retryResult.Text ?? "";
+            }
+        }
+
         return new(otp, pin, hasQr, announcement, rawText);
     }
 
@@ -62,6 +74,34 @@ internal sealed class Recognition
         bitmap.CopyFromBuffer(writer.DetachBuffer());
         var result = await engine.RecognizeAsync(bitmap);
         return (result, bytes, image.Width, image.Height);
+    }
+
+    private static Bitmap? CropLowerUpscaled(Bitmap frame)
+    {
+        if (frame.Width < 120 || frame.Height < 120) return null;
+        int startY = (int)(frame.Height * 0.35);
+        int cropH = frame.Height - startY;
+        if (cropH < 60) return null;
+
+        double maxFactor = OcrEngine.MaxImageDimension / (double)Math.Max(frame.Width, cropH);
+        double scale = Math.Min(2.0, maxFactor);
+        if (scale <= 1.05) return null;
+
+        int destW = Math.Max(1, (int)Math.Round(frame.Width * scale));
+        int destH = Math.Max(1, (int)Math.Round(cropH * scale));
+        var upscaled = new Bitmap(destW, destH, PixelFormat.Format32bppArgb);
+        try
+        {
+            using var g = Graphics.FromImage(upscaled);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(frame, new Rectangle(0, 0, destW, destH), new Rectangle(0, startY, frame.Width, cropH), GraphicsUnit.Pixel);
+            return upscaled;
+        }
+        catch
+        {
+            upscaled.Dispose();
+            return null;
+        }
     }
 
     private static string? DigitBeside(OcrResult result, string label, int length) =>
