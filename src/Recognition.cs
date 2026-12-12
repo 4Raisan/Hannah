@@ -18,11 +18,23 @@ internal sealed class Recognition
     private readonly OcrEngine engine = OcrEngine.TryCreateFromUserProfileLanguages()
         ?? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language("en-US"))
         ?? throw new InvalidOperationException("Windows OCR has no installed language. Enable English OCR in Windows language settings.");
+    private readonly BarcodeReaderGeneric qr = new()
+    {
+        Options = new DecodingOptions { PossibleFormats = [BarcodeFormat.QR_CODE], TryHarder = true }
+    };
+
     internal async Task<Observation> ReadAsync(Bitmap frame, bool decodeQr = true)
     {
         var (result, bytes, width, height) = await RecognizeBitmapAsync(frame);
         string? otp = null, pin = null;
         bool hasQr = false;
+        if (decodeQr)
+        {
+            var barcode = qr.Decode(new RGBLuminanceSource(bytes, width, height, RGBLuminanceSource.BitmapFormat.BGRA32));
+            hasQr = Uri.TryCreate(barcode?.Text, UriKind.Absolute, out var uri) &&
+                uri.Scheme == Uri.UriSchemeHttps && uri.Host.Equals("attendance.sltc.ac.lk", StringComparison.OrdinalIgnoreCase);
+        }
+
         string rawText = result.Text ?? "";
         bool announcement = Regex.IsMatch(rawText, @"\bmark\s+(?:(?:your|the|our)\s+)?attendance\b", RegexOptions.IgnoreCase);
 
