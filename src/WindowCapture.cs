@@ -73,6 +73,9 @@ internal static class WindowCapture
         if (TryCaptureWgc(hwnd, out string? wgcDiag) is { } wgc)
             return (wgc, "WGC");
 
+        if (TryCapturePrintWindow(hwnd, out string? pwDiag) is { } printed)
+            return (printed, "PrintWindow");
+
         throw new InvalidOperationException(
             "Selected window blocked isolated capture (never falling back to desktop capture). Make sure the meeting window is open and visible on a display, or pick Display capture intentionally.");
     }
@@ -203,6 +206,61 @@ internal static class WindowCapture
         catch
         {
             // Older Windows builds without IsBorderRequired ignore silently.
+        }
+    }
+
+    private static Bitmap? TryCapturePrintWindow(nint hwnd, out string? diagnostic)
+    {
+        diagnostic = null;
+        if (!GetClientRect(hwnd, out var client) || client.Width < 200 || client.Height < 150)
+        {
+            diagnostic = "GetClientRect too small or unavailable";
+            return null;
+        }
+
+        // First try client-area capture modes (0x0003 and 0x0001)
+        foreach (uint flags in new[] { PwClientAndFullContent, 1u })
+        {
+            var bmp = CapturePrintWindowRaw(hwnd, client.Width, client.Height, flags);
+            if (bmp != null) return bmp;
+        }
+
+        diagnostic = "All PrintWindow flag modes returned blank frames";
+        return null;
+    }
+
+    private static Bitmap? CapturePrintWindowRaw(nint hwnd, int width, int height, uint flags)
+    {
+        var frame = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+        try
+        {
+            using (var graphics = Graphics.FromImage(frame))
+            {
+                var dc = graphics.GetHdc();
+                try
+                {
+                    if (!PrintWindow(hwnd, dc, flags))
+                    {
+                        frame.Dispose();
+                        return null;
+                    }
+                }
+                finally
+                {
+                    graphics.ReleaseHdc(dc);
+                }
+            }
+            if (IsBlankFrame(frame))
+            {
+                frame.Dispose();
+                return null;
+            }
+            return frame;
+        }
+        catch
+        {
+            frame.Dispose();
+            return null;
         }
     }
 
