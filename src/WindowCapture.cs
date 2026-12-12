@@ -225,6 +225,30 @@ internal static class WindowCapture
             if (bmp != null) return bmp;
         }
 
+        // Next try full-window PW_RENDERFULLCONTENT (0x0002) cropped to client rect (required for some hardware-accelerated windows like Zoom)
+        if (GetWindowRect(hwnd, out var winRect) && winRect.Width >= client.Width && winRect.Height >= client.Height)
+        {
+            var clientOrigin = Point.Empty;
+            if (ClientToScreen(hwnd, ref clientOrigin))
+            {
+                using var fullWin = CapturePrintWindowRaw(hwnd, winRect.Width, winRect.Height, PwRenderFullContent)
+                    ?? CapturePrintWindowRaw(hwnd, winRect.Width, winRect.Height, 0u);
+                if (fullWin != null)
+                {
+                    int offsetX = Math.Clamp(clientOrigin.X - winRect.Left, 0, Math.Max(0, fullWin.Width - client.Width));
+                    int offsetY = Math.Clamp(clientOrigin.Y - winRect.Top, 0, Math.Max(0, fullWin.Height - client.Height));
+                    int cropW = Math.Min(client.Width, fullWin.Width - offsetX);
+                    int cropH = Math.Min(client.Height, fullWin.Height - offsetY);
+                    if (cropW >= 200 && cropH >= 150)
+                    {
+                        var cropped = fullWin.Clone(new Rectangle(offsetX, offsetY, cropW, cropH), PixelFormat.Format32bppArgb);
+                        if (!IsBlankFrame(cropped)) return cropped;
+                        cropped.Dispose();
+                    }
+                }
+            }
+        }
+
         diagnostic = "All PrintWindow flag modes returned blank frames";
         return null;
     }
