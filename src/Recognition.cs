@@ -26,7 +26,8 @@ internal sealed class Recognition
     internal async Task<Observation> ReadAsync(Bitmap frame, bool decodeQr = true)
     {
         var (result, bytes, width, height) = await RecognizeBitmapAsync(frame);
-        string? otp = null, pin = null;
+        var otp = DigitBeside(result, "OTP", 4);
+        var pin = DigitBeside(result, "Verification", 2);
         bool hasQr = false;
         if (decodeQr)
         {
@@ -63,4 +64,31 @@ internal sealed class Recognition
         return (result, bytes, image.Width, image.Height);
     }
 
+    private static string? DigitBeside(OcrResult result, string label, int length) =>
+        ExtractCode(result.Lines.Select(line => line.Text).ToArray(), label, length);
+
+    internal static string? ExtractCode(IReadOnlyList<string> lines, string label, int length)
+    {
+        var pattern = new Regex(
+            $@"\b{label}\s*Code[^0-9øØ\r\n]{{0,12}}?(?<raw>[0-9øØOoIl|](?:[ \t]?[0-9øØOoIl|]){{{length - 1}}})(?![0-9A-Za-zøØ])",
+            RegexOptions.IgnoreCase);
+        var lineMatches = MatchCodes(lines, pattern, length);
+        if (lineMatches.Length > 0) return lineMatches.Length == 1 ? lineMatches[0] : null;
+        return null;
+    }
+
+    private static string[] MatchCodes(IEnumerable<string> texts, Regex pattern, int length) =>
+        texts.Select(text => pattern.Match(text))
+            .Where(match => match.Success)
+            .Select(match => NormalizeDigits(match.Groups["raw"].Value, length))
+            .OfType<string>()
+            .Distinct()
+            .Take(2)
+            .ToArray();
+
+    private static string? NormalizeDigits(string raw, int length)
+    {
+        string digits = raw.Replace(" ", "");
+        return digits.Length == length && digits.All(char.IsAsciiDigit) ? digits : null;
+    }
 }
