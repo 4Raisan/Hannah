@@ -12,3 +12,39 @@ internal sealed class PanelTracker(string? previousOtp)
         return stable ? otp : null;
     }
 }
+
+internal sealed class PinTracker
+{
+    private string? current;
+    private TimeSpan lastSeen;
+    private TimeSpan? changed;
+    private int matches;
+    private bool visible;
+
+    internal void Observe(string? value, TimeSpan now)
+    {
+        visible = value != null;
+        if (value == null)
+        {
+            if (now - lastSeen > TimeSpan.FromSeconds(1.5))
+            {
+                current = null;
+                changed = null;
+                matches = 0;
+            }
+            return;
+        }
+        if (value != current)
+        {
+            changed = matches < 2 || now - lastSeen > TimeSpan.FromSeconds(1.5) ? null : now;
+            current = value;
+            matches = 0;
+        }
+        matches++;
+        lastSeen = now;
+    }
+
+    internal string? Fresh(TimeSpan now) =>
+        visible && matches >= 2 && changed is { } rollover &&
+        now - rollover <= TimeSpan.FromSeconds(3) && now - lastSeen <= TimeSpan.FromMilliseconds(750) ? current : null;
+}

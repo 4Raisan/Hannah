@@ -132,20 +132,25 @@ internal sealed class HannahWindow : Form
             try
             {
                 var recognition = new Recognition();
+                var pin = new PinTracker();
+                string? candidate = null;
                 var panel = new PanelTracker(null);
                 var elapsed = Stopwatch.StartNew();
                 while (!IsDisposed && elapsed.Elapsed < TimeSpan.FromSeconds(15))
                 {
                     using var frame = Desktop.Capture(source);
                     var result = await recognition.ReadAsync(frame);
-                    if (panel.Observe(result) != null)
+                    if (candidate != result.Otp) pin = new PinTracker();
+                    candidate = result.Otp;
+                    pin.Observe(result.Pin, elapsed.Elapsed);
+                    if (panel.Observe(result) != null && pin.Fresh(elapsed.Elapsed) != null)
                     {
-                        activity.Record("Stable attendance panel found.");
+                        activity.Record("Stable attendance panel and fresh PIN found.");
                         return;
                     }
                     await Task.Delay(250);
                 }
-                if (!IsDisposed) activity.Record("No stable attendance panel found.");
+                if (!IsDisposed) activity.Record("No fresh PIN detected.");
             }
             finally { scan.Enabled = true; }
         };
