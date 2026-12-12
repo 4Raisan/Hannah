@@ -76,6 +76,7 @@ internal static class WindowCapture
         if (TryCapturePrintWindow(hwnd, out string? pwDiag) is { } printed)
             return (printed, "PrintWindow");
 
+        SaveCaptureDiag(hwnd, wgcDiag, pwDiag);
         throw new InvalidOperationException(
             "Selected window blocked isolated capture (never falling back to desktop capture). Make sure the meeting window is open and visible on a display, or pick Display capture intentionally.");
     }
@@ -286,6 +287,18 @@ internal static class WindowCapture
             frame.Dispose();
             return null;
         }
+    }
+
+    private static void SaveCaptureDiag(nint hwnd, string? wgcDiag, string? pwDiag)
+    {
+        try
+        {
+            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hannah");
+            Directory.CreateDirectory(folder);
+            string line = $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz} HWND={hwnd} WGC=[{wgcDiag ?? "ok"}] PW=[{pwDiag ?? "ok"}]{Environment.NewLine}";
+            File.AppendAllText(Path.Combine(folder, "capture-diag.log"), line);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
     private static Bitmap ToBitmap(SoftwareBitmap source)
