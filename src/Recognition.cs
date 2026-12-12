@@ -101,7 +101,36 @@ internal sealed class Recognition
 
     private static string? NormalizeDigits(string raw, int length)
     {
-        string digits = raw.Replace(" ", "");
-        return digits.Length == length && digits.All(char.IsAsciiDigit) ? digits : null;
+        Span<char> buffer = stackalloc char[length];
+        int count = 0;
+        bool hasDigitOrSlashedZero = false;
+        foreach (char c in raw)
+        {
+            if (c is ' ' or '\t') continue;
+            if (count >= length) return null;
+            if (char.IsAsciiDigit(c))
+            {
+                buffer[count++] = c;
+                hasDigitOrSlashedZero = true;
+            }
+            else if (c is 'ø' or 'Ø')
+            {
+                buffer[count++] = '0';
+                hasDigitOrSlashedZero = true;
+            }
+            else if (c is 'O' or 'o')
+            {
+                buffer[count++] = '0';
+            }
+            else if (c is 'I' or 'l' or '|')
+            {
+                buffer[count++] = '1';
+            }
+            else
+            {
+                return null;
+            }
+        }
+        return count == length && hasDigitOrSlashedZero ? new string(buffer) : null;
     }
 }
