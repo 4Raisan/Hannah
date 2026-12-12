@@ -124,6 +124,21 @@ internal sealed class HannahWindow : Form
         refresh.Click += (_, _) => RefreshSources();
         bar.Controls.Add(refresh);
         RefreshSources();
+        var scan = new ModernButton { Text = "Scan panel", Width = 125, Height = 36 };
+        scan.Click += async (_, _) =>
+        {
+            if (sources.SelectedWindow is not { } source) return;
+            scan.Enabled = false;
+            try
+            {
+                using var frame = Desktop.Capture(source);
+                var result = await new Recognition().ReadAsync(frame);
+                activity.Record(result.Otp != null && result.Pin != null ? "Both codes visible." :
+                    result.HasQr ? "Attendance QR visible." : "Scan complete.");
+            }
+            finally { scan.Enabled = true; }
+        };
+        bar.Controls.Add(scan);
     }
 
     internal void HandleUiFailure(Exception error)
