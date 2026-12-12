@@ -74,7 +74,20 @@ internal sealed class Recognition
             RegexOptions.IgnoreCase);
         var lineMatches = MatchCodes(lines, pattern, length);
         if (lineMatches.Length > 0) return lineMatches.Length == 1 ? lineMatches[0] : null;
-        return null;
+        if (lines.Count < 2) return null;
+
+        var pairs = Enumerable.Range(0, lines.Count - 1)
+            .Select(index => $"{lines[index]} {lines[index + 1]}")
+            .ToArray();
+        var pairMatches = MatchCodes(pairs, pattern, length);
+        if (pairMatches.Length > 0) return pairMatches.Length == 1 ? pairMatches[0] : null;
+        if (lines.Count < 3) return null;
+
+        var triples = Enumerable.Range(0, lines.Count - 2)
+            .Select(index => $"{lines[index]} {lines[index + 1]} {lines[index + 2]}")
+            .ToArray();
+        var tripleMatches = MatchCodes(triples, pattern, length);
+        return tripleMatches.Length == 1 ? tripleMatches[0] : null;
     }
 
     private static string[] MatchCodes(IEnumerable<string> texts, Regex pattern, int length) =>
