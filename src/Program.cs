@@ -119,7 +119,15 @@ internal sealed class HannahWindow : Form
         DpiChanged += (_, _) => ResizeForActivity();
         var sources = new ComboBox { Width = 320, DropDownStyle = ComboBoxStyle.DropDownList };
         bar.Controls.Add(sources);
-        sources.Items.AddRange(Desktop.SourceWindows().ToArray());
+        void RefreshSources()
+        {
+            sources.Items.Clear();
+            foreach (var item in Desktop.SourceWindows()) sources.Items.Add($"{item} {item.SizeLabel}");
+        }
+        var refresh = new ModernButton { Text = "Refresh", Width = 95, Height = 36 };
+        refresh.Click += (_, _) => RefreshSources();
+        bar.Controls.Add(refresh);
+        RefreshSources();
     }
 
     internal void HandleUiFailure(Exception error)
@@ -238,7 +246,7 @@ internal static partial class Desktop
             bool hasRect = GetClientRect(handle, out var rect);
             if (!replay && (!IsZoomSourceTitle(name) || !hasRect || rect.Width < 320 || rect.Height < 200))
                 return true;
-            windows.Add(new(handle, name, replay));
+            windows.Add(new(handle, name, replay, null, hasRect ? rect.Size : Size.Empty));
             return true;
         }, 0);
         return windows.OrderBy(window => window.IsReplay).ToList();
