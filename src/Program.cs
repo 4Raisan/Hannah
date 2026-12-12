@@ -117,13 +117,9 @@ internal sealed class HannahWindow : Form
         Shown += (_, _) => ResizeForActivity();
         drawer.Click += (_, _) => ResizeForActivity();
         DpiChanged += (_, _) => ResizeForActivity();
-        var sources = new ComboBox { Width = 320, DropDownStyle = ComboBoxStyle.DropDownList };
+        var sources = new SourcePicker { Width = 360, Height = 74 };
         bar.Controls.Add(sources);
-        void RefreshSources()
-        {
-            sources.Items.Clear();
-            foreach (var item in Desktop.CaptureSources()) sources.Items.Add($"{item} {item.SizeLabel}");
-        }
+        void RefreshSources() => sources.SetSources(Desktop.CaptureSources());
         var refresh = new ModernButton { Text = "Refresh", Width = 95, Height = 36 };
         refresh.Click += (_, _) => RefreshSources();
         bar.Controls.Add(refresh);
@@ -269,6 +265,57 @@ internal static partial class Desktop
         ("NOTIFICATION" or "ZOOM NOTIFICATION" or "ZOOM WORKPLACE" or "ZOOM" or "ZOOMPTUISHADOW" or "CAPTIONWINDOW" or
          "ZOOM CHAT" or "ZOOM TEAM CHAT" or "CHAT" or "PARTICIPANTS" or "SETTINGS" or "ZOOM SETTINGS" or
          "ZOOM MEETING CHAT" or "ZOOM WEBINAR CHAT" or "ZOOM CAPTIONS");
+
+    internal static Rectangle CaptureBounds(CaptureWindow window)
+    {
+        if (window.DisplayDevice != null)
+        {
+            var monitor = Screen.AllScreens.FirstOrDefault(screen => screen.DeviceName == window.DisplayDevice);
+            return monitor?.Bounds ?? throw new InvalidOperationException("The selected display was disconnected. Refresh the capture sources.");
+        }
+        return GetWindowScreenBounds(window.Handle);
+    }
+
+    internal static Rectangle GetWindowScreenBounds(nint handle)
+    {
+        var origin = Point.Empty;
+        if (!IsWindowVisible(handle) || IsIconic(handle) ||
+            !GetClientRect(handle, out var rect) || !ClientToScreen(handle, ref origin) ||
+            rect.Width < 200 || rect.Height < 150)
+            throw new InvalidOperationException("The selected window is unavailable. Restore it and start Hannah again.");
+
+        var client = new Rectangle(origin, rect.Size);
+        var bounds = Screen.AllScreens.Select(screen => Rectangle.Intersect(screen.Bounds, client))
+            .OrderByDescending(area => (long)area.Width * area.Height).FirstOrDefault();
+        if (bounds.Width < 200 || bounds.Height < 150 ||
+            (long)bounds.Width * bounds.Height < (long)client.Width * client.Height * 0.9)
+            throw new InvalidOperationException("Move the selected window onto one screen and start Hannah again.");
+
+        return bounds;
+    }
+
+    internal static (Bitmap Frame, string Method) CaptureWithMethod(CaptureWindow window) =>
+        window.DisplayDevice != null
+            ? (CaptureScreenBounds(CaptureBounds(window)), "Display")
+            : WindowCapture.CaptureWindow(window.Handle);
+
+    internal static Bitmap Capture(CaptureWindow window) => CaptureWithMethod(window).Frame;
+
+    internal static Bitmap CaptureScreenBounds(Rectangle bounds)
+    {
+        var frame = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try
+        {
+            using var graphics = Graphics.FromImage(frame);
+            graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size);
+            return frame;
+        }
+        catch
+        {
+            frame.Dispose();
+            throw;
+        }
+    }
 
     internal static string DefaultSettingsPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hannah", "settings.txt");

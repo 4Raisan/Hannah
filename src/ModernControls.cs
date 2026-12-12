@@ -551,6 +551,352 @@ internal sealed class ModernButton : Button
     }
 }
 
+internal static class PopupScrim
+{
+    private static ScrimForm? scrim;
+    private static object? activeToken;
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+    internal static void ShowOver(Form? ownerForm, object ownerToken)
+    {
+        if (ownerForm == null || ownerForm.IsDisposed || !ownerForm.Visible) return;
+        Rectangle bounds = ownerForm.RectangleToScreen(ownerForm.ClientRectangle);
+        if (bounds.Width <= 0 || bounds.Height <= 0) return;
+
+        if (scrim == null || scrim.IsDisposed) scrim = new ScrimForm();
+        activeToken = ownerToken;
+        scrim.BackColor = Theme.Current.ScrimColor;
+        scrim.Opacity = Theme.Current.ScrimOpacity;
+        scrim.Bounds = bounds;
+        if (!ReferenceEquals(scrim.Owner, ownerForm)) scrim.Owner = ownerForm;
+        if (!scrim.Visible) scrim.Show();
+        SetWindowPos(scrim.Handle, 0, bounds.Left, bounds.Top, bounds.Width, bounds.Height, 0x0010 | 0x0040);
+    }
+
+    internal static void Hide(object ownerToken)
+    {
+        if (!ReferenceEquals(activeToken, ownerToken)) return;
+        HideAll();
+    }
+
+    internal static void HideAll()
+    {
+        activeToken = null;
+        if (scrim != null && !scrim.IsDisposed)
+        {
+            if (scrim.Visible) scrim.Hide();
+            scrim.Owner = null;
+        }
+    }
+
+    private sealed class ScrimForm : Form
+    {
+        protected override bool ShowWithoutActivation => true;
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                var cp = base.CreateParams;
+                cp.ExStyle |= 0x08000000 | 0x00000020 | 0x00000080; // WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW
+                return cp;
+            }
+        }
+
+        internal ScrimForm()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Enabled = false;
+        }
+    }
+}
+
+/// <summary>Custom-scrolled floating dropdown surface with themed slim scrollbar and high-contrast header.</summary>
+internal abstract class PopupScrollPanel : Panel
+{
+    private int scrollOffset;
+    private bool thumbHovered;
+    private bool thumbDragging;
+    private bool suppressedClick;
+    private int dragAnchorY;
+    private int dragStartScroll;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int HoverIndex { get; set; } = -1;
+    internal int ScrollOffset => scrollOffset;
+
+    protected abstract int ItemCount { get; }
+    protected abstract int RowHeight { get; }
+    protected abstract int HeaderHeight { get; }
+    protected abstract int Dpi { get; }
+    protected abstract string HeaderTitle { get; }
+    protected abstract int SelectedIndex { get; }
+
+    protected virtual int PaddingTop => 6;
+    protected virtual int PaddingBottom => 6;
+    protected virtual int RowHorizontalInset => 8;
+
+    protected abstract void OnItemActivated(int index);
+    protected abstract void PaintRow(Graphics g, int index, Rectangle rowRect, bool selected, bool hovered);
+
+    protected PopupScrollPanel()
+    {
+        DoubleBuffered = true;
+        AutoScroll = false;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    }
+
+    private int ViewportTop => HeaderHeight + 2;
+    private int ViewportHeight => Math.Max(1, Height - ViewportTop - 2);
+    private int ContentHeight => PaddingTop + ItemCount * RowHeight + PaddingBottom;
+    internal int MaxScroll => Math.Max(0, ContentHeight - ViewportHeight);
+    internal bool HasScrollBar => MaxScroll > 0;
+    private int ScrollGutter => HasScrollBar ? Theme.Scale(14, Dpi) : 0;
+
+    internal void SyncLayout(int width, int height)
+    {
+        Size = new Size(width, height);
+        scrollOffset = Math.Clamp(scrollOffset, 0, MaxScroll);
+        BackColor = Theme.Current.PopupBg;
+        Invalidate();
+    }
+
+    internal void SetScrollOffset(int value)
+    {
+        int clamped = Math.Clamp(value, 0, MaxScroll);
+        if (clamped == scrollOffset) return;
+        scrollOffset = clamped;
+        Invalidate();
+    }
+
+    internal void EnsureVisible(int index)
+    {
+        if (index < 0 || index >= ItemCount || MaxScroll == 0)
+        {
+            scrollOffset = Math.Clamp(scrollOffset, 0, MaxScroll);
+            return;
+        }
+        int itemTop = PaddingTop + index * RowHeight;
+        int itemBottom = itemTop + RowHeight;
+        if (itemTop < scrollOffset)
+            SetScrollOffset(Math.Max(0, itemTop - 4));
+        else if (itemBottom > scrollOffset + ViewportHeight)
+            SetScrollOffset(itemBottom - ViewportHeight + 4);
+    }
+
+    internal void HandleWheel(int delta)
+    {
+        if (MaxScroll == 0 || delta == 0) return;
+        int step = -(int)Math.Round((delta / 120.0) * Math.Max(RowHeight, Theme.Scale(40, Dpi)));
+        if (step == 0) step = delta > 0 ? -12 : 12;
+        SetScrollOffset(scrollOffset + step);
+    }
+
+    private Rectangle TrackRect
+    {
+        get
+        {
+            int trackW = Theme.Scale(10, Dpi);
+            int rightMargin = Theme.Scale(4, Dpi);
+            int padY = Theme.Scale(4, Dpi);
+            return new Rectangle(
+                Width - trackW - rightMargin,
+                ViewportTop + padY,
+                trackW,
+                Math.Max(20, ViewportHeight - padY * 2));
+        }
+    }
+
+    private Rectangle ThumbRect
+    {
+        get
+        {
+            var track = TrackRect;
+            int thumbW = Math.Max(4, Theme.Scale(6, Dpi));
+            int thumbH = Math.Min(track.Height, Math.Max(Theme.Scale(28, Dpi),
+                (int)Math.Round(track.Height * (ViewportHeight / (double)Math.Max(1, ContentHeight)))));
+            int travel = Math.Max(0, track.Height - thumbH);
+            int thumbY = track.Top + (MaxScroll > 0 ? (int)Math.Round(travel * (scrollOffset / (double)MaxScroll)) : 0);
+            int thumbX = track.Left + (track.Width - thumbW) / 2;
+            return new Rectangle(thumbX, thumbY, thumbW, thumbH);
+        }
+    }
+
+    private bool IsOverScrollbar(Point pt) =>
+        HasScrollBar && pt.X >= TrackRect.Left - 3 && pt.Y >= ViewportTop;
+
+    private int IndexAt(int y)
+    {
+        if (y < ViewportTop || y >= Height - 2) return -1;
+        int topOffset = HeaderHeight + PaddingTop;
+        int rel = y + scrollOffset - topOffset;
+        if (rel < 0) return -1;
+        int idx = rel / RowHeight;
+        return idx >= 0 && idx < ItemCount ? idx : -1;
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        suppressedClick = false;
+        if (e.Button == MouseButtons.Left && IsOverScrollbar(e.Location))
+        {
+            thumbDragging = true;
+            suppressedClick = true;
+            Capture = true;
+            var track = TrackRect;
+            var thumb = ThumbRect;
+            if (!thumb.Contains(e.Location))
+            {
+                int travel = Math.Max(1, track.Height - thumb.Height);
+                double ratio = Math.Clamp((e.Y - track.Top - thumb.Height / 2.0) / travel, 0.0, 1.0);
+                SetScrollOffset((int)Math.Round(ratio * MaxScroll));
+            }
+            dragAnchorY = e.Y;
+            dragStartScroll = scrollOffset;
+            Invalidate();
+            base.OnMouseDown(e);
+            return;
+        }
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (thumbDragging)
+        {
+            var track = TrackRect;
+            var thumb = ThumbRect;
+            int travel = Math.Max(1, track.Height - thumb.Height);
+            int deltaY = e.Y - dragAnchorY;
+            SetScrollOffset(dragStartScroll + (int)Math.Round(deltaY / (double)travel * MaxScroll));
+            base.OnMouseMove(e);
+            return;
+        }
+
+        bool overBar = IsOverScrollbar(e.Location);
+        int idx = overBar ? -1 : IndexAt(e.Y);
+        if (overBar != thumbHovered || idx != HoverIndex)
+        {
+            thumbHovered = overBar;
+            HoverIndex = idx;
+            Invalidate();
+        }
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (thumbDragging)
+        {
+            thumbDragging = false;
+            Capture = false;
+            Invalidate();
+            base.OnMouseUp(e);
+            return;
+        }
+
+        bool suppress = suppressedClick;
+        suppressedClick = false;
+        if (e.Button == MouseButtons.Left && !suppress && !IsOverScrollbar(e.Location))
+        {
+            int idx = IndexAt(e.Y);
+            if (idx >= 0) OnItemActivated(idx);
+        }
+        base.OnMouseUp(e);
+    }
+
+    protected override void OnMouseLeave(EventArgs e)
+    {
+        if (!thumbDragging && (HoverIndex != -1 || thumbHovered))
+        {
+            HoverIndex = -1;
+            thumbHovered = false;
+            Invalidate();
+        }
+        base.OnMouseLeave(e);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        HandleWheel(e.Delta);
+        base.OnMouseWheel(e);
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        var p = Theme.Current;
+        g.Clear(p.PopupBg);
+
+        int hdrH = HeaderHeight;
+        int rowH = RowHeight;
+        int innerW = Math.Max(80, Width - RowHorizontalInset * 2 - ScrollGutter);
+
+        var clipState = g.Save();
+        g.SetClip(new Rectangle(2, hdrH, Math.Max(1, Width - 4), Math.Max(1, Height - hdrH - 2)));
+
+        for (int i = 0; i < ItemCount; i++)
+        {
+            int y = hdrH + PaddingTop + i * rowH - scrollOffset;
+            if (y + rowH < hdrH || y > Height) continue;
+            var rowRect = new Rectangle(RowHorizontalInset, y, innerW, rowH);
+            PaintRow(g, i, rowRect, i == SelectedIndex, i == HoverIndex);
+        }
+
+        if (HasScrollBar)
+        {
+            var track = TrackRect;
+            using var trackPath = Theme.RoundedRect(track, track.Width / 2f);
+            using var trackBrush = new SolidBrush(p.ScrollTrack);
+            g.FillPath(trackBrush, trackPath);
+
+            var thumb = ThumbRect;
+            using var thumbPath = Theme.RoundedRect(thumb, thumb.Width / 2f);
+            using var thumbBrush = new SolidBrush(thumbDragging || thumbHovered ? p.ScrollThumbHover : p.ScrollThumb);
+            g.FillPath(thumbBrush, thumbPath);
+        }
+
+        g.Restore(clipState);
+
+        // Elevated high-contrast header strip + subtle close cue + accented outer frame
+        using (var hdrFill = new SolidBrush(p.PopupHeaderBg))
+            g.FillRectangle(hdrFill, 2, 2, Width - 4, hdrH - 2);
+        using (var hdrLine = new Pen(p.PopupItemBorder, 1f))
+            g.DrawLine(hdrLine, 2, hdrH, Width - 3, hdrH);
+        using (var hdrFont = new Font("Segoe UI", 8.5f, FontStyle.Bold))
+            TextRenderer.DrawText(g, HeaderTitle, hdrFont, new Rectangle(14, 2, Math.Max(40, Width - 64), hdrH - 2), p.TextPrimary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        using (var escFont = new Font("Segoe UI", 7.75f))
+            TextRenderer.DrawText(g, "Esc", escFont, new Rectangle(Width - 54, 2, 40, hdrH - 2), p.TextMuted,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+
+        using var outerBorder = new Pen(p.PopupBorder, 2f);
+        g.DrawRectangle(outerBorder, 1, 1, Width - 3, Height - 3);
+    }
+}
+
+/// <summary>Forwards mouse-wheel events while hovering over an open floating dropdown list.</summary>
+internal sealed class WheelForwardFilter(PopupScrollPanel target) : IMessageFilter
+{
+    private const int WmMouseWheel = 0x020A;
+
+    public bool PreFilterMessage(ref Message m)
+    {
+        if (m.Msg != WmMouseWheel || target.IsDisposed || !target.Visible) return false;
+        if (!target.RectangleToScreen(target.ClientRectangle).Contains(Control.MousePosition)) return false;
+        short delta = unchecked((short)((m.WParam.ToInt64() >> 16) & 0xFFFF));
+        target.HandleWheel(delta);
+        return true;
+    }
+}
+
+/// <summary>Right-edge expand rail shown when the Activity log panel is minimized.</summary>
 internal sealed class ActivityLogRail : Button
 {
     private bool hovered;
@@ -663,5 +1009,395 @@ internal sealed class StatusPill : Control
         int textLeft = (int)(Height * 0.72f);
         TextRenderer.DrawText(g, label, font, new Rectangle(textLeft, 0, Math.Max(20, Width - textLeft - 8), Height), p.TextPrimary,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+}
+
+internal sealed class SourceItem(CaptureWindow window)
+{
+    internal CaptureWindow Window { get; } = window;
+    internal Bitmap? Thumbnail { get; set; }
+    internal string? CaptureMethod { get; set; }
+    internal bool Unavailable { get; set; }
+}
+
+/// <summary>Visual capture source selector showing live frame thumbnails, title, and resolution.</summary>
+internal sealed class SourcePicker : Control
+{
+    private readonly List<SourceItem> items = [];
+    private readonly ToolStripDropDown dropDown;
+    private readonly SourceListPanel listPanel;
+    private readonly WheelForwardFilter wheelFilter;
+    private CancellationTokenSource? thumbCts;
+    private int generation;
+    private int selectedIndex = -1;
+    private int dpi = 96;
+    private bool hovered;
+    private bool wheelFilterAttached;
+    private long lastClosedTick;
+
+    internal CaptureWindow? SelectedWindow => selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex].Window : null;
+
+    internal event EventHandler? SelectedSourceChanged;
+
+    public SourcePicker()
+    {
+        DoubleBuffered = true;
+        TabStop = true;
+        Size = new Size(510, 94);
+        AccessibleName = "Capture source";
+        AccessibleRole = AccessibleRole.ComboBox;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+
+        listPanel = new SourceListPanel(this);
+        wheelFilter = new WheelForwardFilter(listPanel);
+        var host = new ToolStripControlHost(listPanel)
+        {
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            AutoSize = false
+        };
+        dropDown = new ToolStripDropDown
+        {
+            Padding = Padding.Empty,
+            Margin = Padding.Empty,
+            AutoClose = true,
+            DropShadowEnabled = true
+        };
+        dropDown.Items.Add(host);
+        dropDown.Opened += (_, _) => Theme.ApplyRoundedCorners(dropDown.Handle);
+        dropDown.Closed += (_, _) =>
+        {
+            DetachWheelFilter();
+            PopupScrim.Hide(this);
+            lastClosedTick = Environment.TickCount64;
+            Invalidate();
+        };
+    }
+
+    private int ThumbWidth => Theme.Scale(140, dpi);
+    private int ThumbHeight => Theme.Scale(78, dpi);
+    private int RowHeight => Theme.Scale(96, dpi);
+    private int HeaderHeight => Theme.Scale(34, dpi);
+
+    internal void SetScale(int targetDpi)
+    {
+        dpi = targetDpi;
+        UpdateListPanelSize();
+        Invalidate();
+    }
+
+    internal void SetSources(IReadOnlyList<CaptureWindow> windows)
+    {
+        var previous = SelectedWindow;
+        CancelThumbnails();
+        generation++;
+
+        foreach (var item in items) item.Thumbnail?.Dispose();
+        items.Clear();
+        foreach (var w in windows) items.Add(new SourceItem(w));
+
+        int match = previous == null ? -1 : items.FindIndex(item =>
+            item.Window.Handle == previous.Handle && item.Window.DisplayDevice == previous.DisplayDevice);
+        selectedIndex = items.Count > 0 ? (match >= 0 ? match : 0) : -1;
+
+        UpdateListPanelSize();
+        Invalidate();
+        SelectedSourceChanged?.Invoke(this, EventArgs.Empty);
+        _ = RefreshThumbnailsAsync(generation);
+    }
+
+    private void UpdateListPanelSize()
+    {
+        int rowsHeight = Math.Max(RowHeight + 12, Math.Min(Theme.Scale(336, dpi), items.Count * RowHeight + 12));
+        int totalHeight = HeaderHeight + rowsHeight + 4;
+        int width = Math.Max(Theme.Scale(460, dpi), Width + Theme.Scale(8, dpi));
+        listPanel.SyncLayout(width, totalHeight);
+        if (dropDown.Items.Count > 0) dropDown.Items[0].Size = listPanel.Size;
+    }
+
+    private void AttachWheelFilter()
+    {
+        if (wheelFilterAttached) return;
+        Application.AddMessageFilter(wheelFilter);
+        wheelFilterAttached = true;
+    }
+
+    private void DetachWheelFilter()
+    {
+        if (!wheelFilterAttached) return;
+        Application.RemoveMessageFilter(wheelFilter);
+        wheelFilterAttached = false;
+    }
+
+    private void CancelThumbnails()
+    {
+        try { thumbCts?.Cancel(); }
+        catch (ObjectDisposedException) { }
+        thumbCts?.Dispose();
+        thumbCts = null;
+    }
+
+    private async Task RefreshThumbnailsAsync(int runGeneration)
+    {
+        var cts = new CancellationTokenSource();
+        thumbCts = cts;
+        var token = cts.Token;
+        var snapshot = items.ToList();
+        foreach (var item in snapshot)
+        {
+            if (token.IsCancellationRequested || IsDisposed || runGeneration != generation) return;
+            try
+            {
+                var (thumb, method) = await Task.Run(() => CaptureThumb(item.Window), token);
+                if (token.IsCancellationRequested || IsDisposed || runGeneration != generation)
+                {
+                    thumb.Dispose();
+                    return;
+                }
+                item.Thumbnail?.Dispose();
+                item.Thumbnail = thumb;
+                item.CaptureMethod = method;
+                item.Unavailable = false;
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                if (IsDisposed || runGeneration != generation) return;
+                item.Unavailable = true;
+            }
+            Invalidate();
+            if (dropDown.Visible) listPanel.Invalidate();
+        }
+    }
+
+    private static (Bitmap Thumb, string Method) CaptureThumb(CaptureWindow window)
+    {
+        var (full, method) = Desktop.CaptureWithMethod(window);
+        using (full)
+        {
+            const int targetW = 280;
+            const int targetH = 156;
+            var thumb = new Bitmap(targetW, targetH, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                using var g = Graphics.FromImage(thumb);
+                g.Clear(Color.FromArgb(9, 19, 17));
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                double scale = Math.Min(targetW / (double)Math.Max(1, full.Width), targetH / (double)Math.Max(1, full.Height));
+                int w = Math.Max(1, (int)Math.Round(full.Width * scale));
+                int h = Math.Max(1, (int)Math.Round(full.Height * scale));
+                int x = (targetW - w) / 2;
+                int y = (targetH - h) / 2;
+                g.DrawImage(full, new Rectangle(x, y, w, h));
+                return (thumb, method);
+            }
+            catch
+            {
+                thumb.Dispose();
+                throw;
+            }
+        }
+    }
+
+    internal void SelectIndex(int index)
+    {
+        if (index < 0 || index >= items.Count) return;
+        bool changed = index != selectedIndex;
+        selectedIndex = index;
+        dropDown.Close();
+        Invalidate();
+        if (changed) SelectedSourceChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        Focus();
+        if (e.Button == MouseButtons.Left && items.Count > 0 && Environment.TickCount64 - lastClosedTick > 180)
+            ToggleDropDown();
+        base.OnMouseClick(e);
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        keyData is Keys.Up or Keys.Down or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (items.Count == 0) { base.OnKeyDown(e); return; }
+        switch (e.KeyCode)
+        {
+            case Keys.Down: SelectIndex(Math.Min(items.Count - 1, selectedIndex + 1)); e.Handled = true; break;
+            case Keys.Up: SelectIndex(Math.Max(0, selectedIndex - 1)); e.Handled = true; break;
+            case Keys.Space or Keys.Enter: ToggleDropDown(); e.Handled = true; break;
+            default: base.OnKeyDown(e); break;
+        }
+    }
+
+    private void ToggleDropDown()
+    {
+        if (dropDown.Visible) { dropDown.Close(); return; }
+        dropDown.BackColor = Theme.Current.PopupBg;
+        UpdateListPanelSize();
+        listPanel.EnsureVisible(selectedIndex);
+        listPanel.HoverIndex = selectedIndex;
+        AttachWheelFilter();
+        PopupScrim.ShowOver(FindForm(), this);
+        dropDown.Show(this, new Point(-Theme.Scale(4, dpi), Height + 6));
+        Theme.ApplyRoundedCorners(dropDown.Handle);
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        var p = Theme.Current;
+        g.Clear(Parent?.BackColor ?? p.Card);
+
+        var rect = new RectangleF(0.5f, 0.5f, Math.Max(1, Width - 2), Math.Max(1, Height - 2));
+        using var path = Theme.RoundedRect(rect, 10f);
+        using var fill = new SolidBrush(hovered || dropDown.Visible ? p.CardHover : p.Input);
+        using var border = new Pen(dropDown.Visible || Focused ? p.Accent : p.InputBorder, dropDown.Visible ? 1.4f : 1f);
+        g.FillPath(fill, path);
+        g.DrawPath(border, path);
+
+        if (selectedIndex < 0 || selectedIndex >= items.Count)
+        {
+            TextRenderer.DrawText(g, "No capture sources found. Click Refresh.", Font, ClientRectangle, p.TextMuted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            return;
+        }
+
+        DrawItemContent(g, items[selectedIndex], ClientRectangle, isSelected: false, showChevron: true);
+    }
+
+    private void DrawItemContent(Graphics g, SourceItem item, Rectangle bounds, bool isSelected, bool showChevron)
+    {
+        var p = Theme.Current;
+        int thumbW = ThumbWidth;
+        int thumbH = ThumbHeight;
+        int thumbX = bounds.X + Theme.Scale(10, dpi);
+        int thumbY = bounds.Y + (bounds.Height - thumbH) / 2;
+        var thumbRect = new Rectangle(thumbX, thumbY, thumbW, thumbH);
+        using (var thumbPath = Theme.RoundedRect(thumbRect, 7f))
+        {
+            using var bg = new SolidBrush(p.Terminal);
+            g.FillPath(bg, thumbPath);
+            if (item.Thumbnail != null)
+            {
+                var state = g.Save();
+                g.SetClip(thumbPath);
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(item.Thumbnail, thumbRect);
+                g.Restore(state);
+            }
+            else
+            {
+                string placeholder = item.Unavailable ? "No frame" : "Loading...";
+                using var smallFont = new Font("Segoe UI", 8f);
+                TextRenderer.DrawText(g, placeholder, smallFont, thumbRect, p.TextMuted,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            }
+            using var thumbBorder = new Pen(isSelected ? p.Accent : p.CardBorderStrong, isSelected ? 1.4f : 1f);
+            g.DrawPath(thumbBorder, thumbPath);
+        }
+
+        int textLeft = thumbRect.Right + Theme.Scale(12, dpi);
+        int rightReserve = showChevron ? Theme.Scale(32, dpi) : Theme.Scale(28, dpi);
+        int textWidth = Math.Max(80, bounds.Right - textLeft - rightReserve);
+
+        using var titleFont = new Font("Segoe UI", 9.75f, FontStyle.Bold);
+        using var metaFont = new Font("Segoe UI", 8.5f);
+        using var pillFont = new Font("Segoe UI", 7.75f, FontStyle.Bold);
+
+        int titleH = Theme.Scale(24, dpi);
+        int rowTopPad = bounds.Y + Math.Max(10, (bounds.Height - Theme.Scale(52, dpi)) / 2);
+        var titleRect = new Rectangle(textLeft, rowTopPad, textWidth, titleH);
+        TextRenderer.DrawText(g, item.Window.Title, titleFont, titleRect, p.TextPrimary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+        string kind = item.Window.KindLabel;
+        var kindSize = TextRenderer.MeasureText(kind, pillFont);
+        int pillW = kindSize.Width + Theme.Scale(12, dpi);
+        int pillH = Theme.Scale(21, dpi);
+        var pillRect = new Rectangle(textLeft, rowTopPad + Theme.Scale(28, dpi), pillW, pillH);
+        using (var pillPath = Theme.RoundedRect(pillRect, 6f))
+        {
+            using var pillBg = new SolidBrush(p.AccentSoft);
+            g.FillPath(pillBg, pillPath);
+            TextRenderer.DrawText(g, kind, pillFont, pillRect, p.Accent,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        }
+
+        string details = item.Window.SizeLabel;
+        if (!string.IsNullOrEmpty(item.CaptureMethod))
+            details = string.IsNullOrEmpty(details) ? item.CaptureMethod : $"{details} · {item.CaptureMethod}";
+        var metaRect = new Rectangle(pillRect.Right + Theme.Scale(8, dpi), pillRect.Y, Math.Max(40, textWidth - pillW - 8), pillH);
+        TextRenderer.DrawText(g, details, metaFont, metaRect, p.TextMuted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+        if (showChevron)
+        {
+            float cx = bounds.Right - Theme.Scale(18, dpi);
+            float cy = bounds.Y + bounds.Height / 2f;
+            using var chev = new Pen(p.Accent, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            if (dropDown.Visible)
+                g.DrawLines(chev, [new PointF(cx - 5f, cy + 2f), new PointF(cx, cy - 3f), new PointF(cx + 5f, cy + 2f)]);
+            else
+                g.DrawLines(chev, [new PointF(cx - 5f, cy - 2f), new PointF(cx, cy + 3f), new PointF(cx + 5f, cy - 2f)]);
+        }
+        else if (isSelected)
+        {
+            float cx = bounds.Right - Theme.Scale(16, dpi);
+            float cy = bounds.Y + bounds.Height / 2f;
+            using var checkPen = new Pen(p.Accent, 2.2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+            g.DrawLines(checkPen, [new PointF(cx - 4.5f, cy), new PointF(cx - 1f, cy + 4f), new PointF(cx + 5.5f, cy - 4f)]);
+        }
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            DetachWheelFilter();
+            PopupScrim.Hide(this);
+            CancelThumbnails();
+            foreach (var item in items) item.Thumbnail?.Dispose();
+            items.Clear();
+            dropDown.Dispose();
+            listPanel.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private sealed class SourceListPanel(SourcePicker owner) : PopupScrollPanel
+    {
+        protected override int ItemCount => owner.items.Count;
+        protected override int RowHeight => owner.RowHeight;
+        protected override int HeaderHeight => owner.HeaderHeight;
+        protected override int Dpi => owner.dpi;
+        protected override string HeaderTitle => $"Select capture source ({owner.items.Count})";
+        protected override int SelectedIndex => owner.selectedIndex;
+
+        protected override void OnItemActivated(int index) => owner.SelectIndex(index);
+
+        protected override void PaintRow(Graphics g, int index, Rectangle rowRect, bool selected, bool hovered)
+        {
+            var p = Theme.Current;
+            var itemRect = new Rectangle(rowRect.X, rowRect.Y + 3, rowRect.Width, Math.Max(40, rowRect.Height - 6));
+            using var path = Theme.RoundedRect(itemRect, 9f);
+            using var fill = new SolidBrush(selected ? p.PopupItemSelected : hovered ? p.PopupItemHover : p.PopupItemBg);
+            using var border = new Pen(selected || hovered ? p.Accent : p.PopupItemBorder, selected ? 1.6f : 1f);
+            g.FillPath(fill, path);
+            g.DrawPath(border, path);
+            owner.DrawItemContent(g, owner.items[index], itemRect, selected, showChevron: false);
+        }
     }
 }
