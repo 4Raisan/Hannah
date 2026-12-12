@@ -131,10 +131,21 @@ internal sealed class HannahWindow : Form
             scan.Enabled = false;
             try
             {
-                using var frame = Desktop.Capture(source);
-                var result = await new Recognition().ReadAsync(frame);
-                activity.Record(result.Otp != null && result.Pin != null ? "Both codes visible." :
-                    result.HasQr ? "Attendance QR visible." : "Scan complete.");
+                var recognition = new Recognition();
+                var panel = new PanelTracker(null);
+                var elapsed = Stopwatch.StartNew();
+                while (!IsDisposed && elapsed.Elapsed < TimeSpan.FromSeconds(15))
+                {
+                    using var frame = Desktop.Capture(source);
+                    var result = await recognition.ReadAsync(frame);
+                    if (panel.Observe(result) != null)
+                    {
+                        activity.Record("Stable attendance panel found.");
+                        return;
+                    }
+                    await Task.Delay(250);
+                }
+                if (!IsDisposed) activity.Record("No stable attendance panel found.");
             }
             finally { scan.Enabled = true; }
         };
