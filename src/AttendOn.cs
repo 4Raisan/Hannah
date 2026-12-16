@@ -308,6 +308,46 @@ internal sealed class FormState
         return candidates.Length == 1 ? candidates[0] : null;
     }
 
+    internal static void Enter(AutomationElement element, string value)
+    {
+        if (!element.TryGetCurrentPattern(ValuePattern.Pattern, out var raw) || raw is not ValuePattern pattern || pattern.Current.IsReadOnly)
+            throw new InvalidOperationException("Hannah could not fill AttendON. Enter the current code manually.");
+        var current = pattern.Current.Value;
+        if (current != value) pattern.SetValue(value);
+        var deadline = Stopwatch.StartNew();
+        while (pattern.Current.Value != value && deadline.ElapsedMilliseconds < 350) Thread.Sleep(25);
+        if (pattern.Current.Value != value)
+            throw new InvalidOperationException("AttendON did not keep the entered code. Check the form.");
+    }
+
+    internal static bool TryClick(AutomationElement element)
+    {
+        InvokePattern invoke;
+        try
+        {
+            if (!element.TryGetCurrentPattern(InvokePattern.Pattern, out var raw) || raw is not InvokePattern pattern)
+                throw new InvalidOperationException("Hannah could not activate an AttendON button. Continue in the app.");
+            invoke = pattern;
+        }
+        catch (Exception error) when (IsTransient(error))
+        {
+            return false;
+        }
+
+        try { invoke.Invoke(); }
+        catch (Exception error) when (error is ElementNotEnabledException or NoClickablePointException)
+        {
+            // Button was not clickable yet; let the poll loop retry cleanly.
+            return false;
+        }
+        catch (Exception error) when (IsTransient(error))
+        {
+            // Chromium can tear down or disconnect the button right as Invoke runs.
+            // Let the next page state confirm whether the click landed.
+        }
+        return true;
+    }
+
     internal static bool IsTransient(Exception error) => error is ElementNotAvailableException
         or ElementNotEnabledException
         or NoClickablePointException
