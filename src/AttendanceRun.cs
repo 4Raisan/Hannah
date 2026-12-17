@@ -10,6 +10,20 @@ internal sealed class SubmissionOutcome(bool staleFailure)
     }
 }
 
+internal sealed class RoundCounter(int target)
+{
+    internal int Count { get; private set; }
+    internal string? Last { get; private set; }
+
+    internal bool Confirm(string? otp)
+    {
+        if (otp == null || otp == Last) return false;
+        Last = otp;
+        Count++;
+        return target > 0 && Count >= target;
+    }
+}
+
 internal sealed class PanelTracker(string? previousOtp)
 {
     private string? candidate;
