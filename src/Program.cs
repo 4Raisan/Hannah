@@ -18,6 +18,61 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if (args.Length == 3 && args[0] == "--replay-window")
+        {
+            var report = args[2];
+            try
+            {
+                var video = Desktop.SourceWindows().Single(window => window.IsReplay && window.Handle == nint.Parse(args[1]));
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(38));
+                using var log = new StreamWriter(report, append: false) { AutoFlush = true };
+                var progress = new InlineProgress(message => log.WriteLine(message));
+                var run = new AttendanceRun(video, progress);
+                var task = run.ReplayAsync(timeout.Token);
+                task.GetAwaiter().GetResult();
+            }
+            catch (Exception error)
+            {
+                File.AppendAllText(report, error.Message + Environment.NewLine);
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
+        if (args is ["--test-warning", var soundReport])
+        {
+            using var sample = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            File.WriteAllText(soundReport, Desktop.PlayWarning(preview: true, cancellation: sample.Token)
+                ? "Source MP3 played" : "Source MP3 could not play");
+            return;
+        }
+        if (args is ["--probe", var image, var output])
+        {
+            try
+            {
+                using var frame = new Bitmap(image);
+                var clock = Stopwatch.StartNew();
+                var result = new Recognition().ReadAsync(frame).GetAwaiter().GetResult();
+                var pin = new PinTracker();
+                pin.Observe("75", TimeSpan.Zero);
+                pin.Observe("75", TimeSpan.FromMilliseconds(300));
+                bool oldPinRejected = pin.Fresh(TimeSpan.FromMilliseconds(300)) == null;
+                pin.Observe("03", TimeSpan.FromMilliseconds(650));
+                bool oneFrameRejected = pin.Fresh(TimeSpan.FromMilliseconds(650)) == null;
+                pin.Observe("03", TimeSpan.FromMilliseconds(900));
+                bool freshPinAccepted = pin.Fresh(TimeSpan.FromSeconds(1)) == "03";
+                bool stalePinRejected = pin.Fresh(TimeSpan.FromSeconds(2)) == null;
+                pin.Observe(null, TimeSpan.FromMilliseconds(1020));
+                bool missingPanelRejected = pin.Fresh(TimeSpan.FromMilliseconds(1020)) == null;
+                File.WriteAllText(output, $"QR={result.HasQr}; OTP={result.Otp}; PIN={result.Pin}; elapsed={clock.ElapsedMilliseconds}ms\n" +
+                    $"oldRejected={oldPinRejected}; oneFrameRejected={oneFrameRejected}; freshAccepted={freshPinAccepted}; staleRejected={stalePinRejected}; missingPanelRejected={missingPanelRejected}");
+            }
+            catch (Exception error)
+            {
+                File.WriteAllText(output, error.ToString());
+                Environment.ExitCode = 1;
+            }
+            return;
+        }
         const string showEventName = @"Local\Hannah.AttendON.Show";
         using var singleInstance = new Mutex(true, @"Local\Hannah.AttendON", out bool first);
         if (!first)
