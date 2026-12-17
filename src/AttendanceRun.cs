@@ -1,5 +1,15 @@
 namespace Hannah;
 
+internal sealed class SubmissionOutcome(bool staleFailure)
+{
+    internal bool CanRetry(bool confirmation, bool failed)
+    {
+        if (!confirmation) return false;
+        if (!failed) staleFailure = false;
+        return failed && !staleFailure;
+    }
+}
+
 internal sealed class PanelTracker(string? previousOtp)
 {
     private string? candidate;
