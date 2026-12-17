@@ -9,8 +9,83 @@ internal sealed class AttendanceRun(CaptureWindow source, IProgress<string> stat
     private readonly Stopwatch time = Stopwatch.StartNew();
     private PinTracker pin = new();
 
-    internal Task RunAsync(AttendOn attend, CancellationToken cancel, bool testMode = false) =>
-        RunOnceAsync(attend, new Recognition(), cancel, testMode);
+    internal async Task RunAsync(AttendOn attend, CancellationToken cancel, bool testMode = false)
+    {
+        var recognition = new Recognition();
+        if (testMode)
+        {
+            await RunOnceAsync(attend, recognition, cancel, true);
+            return;
+        }
+
+        var rounds = new RoundCounter(target);
+        bool needEntry = false;
+        bool openedRecovery = false;
+        while (true)
+        {
+            cancel.ThrowIfCancellationRequested();
+            pin = new();
+            if (needEntry)
+            {
+                openedRecovery = false;
+                activeOtp = null;
+                await WaitForPanelAsync(recognition, cancel);
+                cancel.ThrowIfCancellationRequested();
+                status.Report("New panel detected. Waiting for Mark Attendance.");
+                if (!attend.EntryReady()) attend.OpenEntry();
+                var retryAt = time.Elapsed + TimeSpan.FromSeconds(15);
+                while (!attend.EntryReady())
+                {
+                    if (time.Elapsed >= retryAt && !openedRecovery && System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        attend.OpenEntry();
+                        openedRecovery = true;
+                        status.Report("Reopened AttendON. Sign in if prompted. Still waiting for code entry.");
+                    }
+                    cancel.ThrowIfCancellationRequested();
+                    await Task.Delay(750, cancel);
+                }
+            }
+            try
+            {
+                await RunOnceAsync(attend, recognition, cancel, false);
+                if (rounds.Confirm(activeOtp))
+                {
+                    counts?.Report(rounds.Count);
+                    status.Report($"Attendance confirmed. {rounds.Count} of {target} rounds complete.");
+                    return;
+                }
+                counts?.Report(rounds.Count);
+                previousOtp = rounds.Last;
+                needEntry = true;
+            }
+            catch (PanelChangedException)
+            {
+                previousOtp = activeOtp;
+                warning?.Report("A new four-digit code appeared. The previous round was not confirmed or counted.");
+                needEntry = true;
+            }
+            catch (ExpiredRoundException)
+            {
+                previousOtp = activeOtp ?? rounds.Last;
+                status.Report("Session expired without confirmation. Watching for a new code.");
+                needEntry = true;
+            }
+            catch (Exception e) when (FormState.IsTransient(e))
+            {
+                status.Report("Waiting for AttendON to recover. Rechecking the current step.");
+                await Task.Delay(2000, cancel);
+                if (!openedRecovery && attend.Read(findEntry: true) == null &&
+                    System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
+                {
+                    attend.OpenEntry();
+                    openedRecovery = true;
+                }
+                needEntry = false;
+            }
+        }
+    }
 
     private sealed class PanelChangedException : Exception { }
     private sealed class ExpiredRoundException : Exception { }
