@@ -551,6 +551,154 @@ internal sealed class ModernButton : Button
     }
 }
 
+/// <summary>Modern pill slider exposing Slider accessibility semantics.</summary>
+internal sealed class ModernSlider : Control
+{
+    private int currentValue = 100;
+    private int dragStartValue = 100;
+    private int dpi = 96;
+    private bool dragging;
+    private bool hovered;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int Minimum { get; set; }
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int Maximum { get; set; } = 100;
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal int Value
+    {
+        get => currentValue;
+        set
+        {
+            int clamped = Math.Clamp(value, Minimum, Maximum);
+            if (clamped == currentValue) return;
+            currentValue = clamped;
+            Invalidate();
+            ValueChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    internal event EventHandler? ValueChanged;
+    internal event EventHandler? ValueCommitted;
+
+    public ModernSlider()
+    {
+        DoubleBuffered = true;
+        TabStop = true;
+        AccessibleRole = AccessibleRole.Slider;
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+    }
+
+    internal void SetScale(int targetDpi) { dpi = targetDpi; Invalidate(); }
+
+    private int Pad => Theme.Scale(10, dpi);
+
+    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button != MouseButtons.Left || !Enabled) return;
+        Focus();
+        dragging = true;
+        dragStartValue = currentValue;
+        UpdateFromX(e.X);
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if (dragging) UpdateFromX(e.X);
+        base.OnMouseMove(e);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (dragging)
+        {
+            dragging = false;
+            Invalidate();
+            if (currentValue != dragStartValue) ValueCommitted?.Invoke(this, EventArgs.Empty);
+        }
+        base.OnMouseUp(e);
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        if (!Enabled) return;
+        int prev = currentValue;
+        Value += e.Delta > 0 ? 5 : -5;
+        if (currentValue != prev) ValueCommitted?.Invoke(this, EventArgs.Empty);
+        base.OnMouseWheel(e);
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        keyData is Keys.Left or Keys.Right or Keys.Home or Keys.End || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (!Enabled) return;
+        int prev = currentValue;
+        switch (e.KeyCode)
+        {
+            case Keys.Left: Value -= 5; break;
+            case Keys.Right: Value += 5; break;
+            case Keys.Home: Value = Minimum; break;
+            case Keys.End: Value = Maximum; break;
+            default: base.OnKeyDown(e); return;
+        }
+        if (currentValue != prev) ValueCommitted?.Invoke(this, EventArgs.Empty);
+        e.Handled = true;
+    }
+
+    private void UpdateFromX(int x)
+    {
+        int span = Math.Max(1, Width - Pad * 2);
+        double ratio = Math.Clamp((x - Pad) / (double)span, 0.0, 1.0);
+        Value = Minimum + (int)Math.Round(ratio * (Maximum - Minimum));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        var p = Theme.Current;
+        g.Clear(Parent?.BackColor ?? p.Card);
+
+        float trackH = Math.Max(5f, Theme.Scale(6, dpi));
+        float trackY = (Height - trackH) / 2f;
+        float trackW = Math.Max(10f, Width - Pad * 2f);
+        using var trackPath = Theme.RoundedRect(new RectangleF(Pad, trackY, trackW, trackH), trackH / 2f);
+        using var trackBrush = new SolidBrush(p.CardBorderStrong);
+        g.FillPath(trackBrush, trackPath);
+
+        double ratio = Maximum > Minimum ? (currentValue - Minimum) / (double)(Maximum - Minimum) : 0;
+        float fillW = Math.Max(trackH, (float)(trackW * ratio));
+        if (currentValue > Minimum)
+        {
+            using var fillPath = Theme.RoundedRect(new RectangleF(Pad, trackY, fillW, trackH), trackH / 2f);
+            using var fillBrush = new SolidBrush(p.Accent);
+            g.FillPath(fillBrush, fillPath);
+        }
+
+        float thumbX = Pad + (float)(trackW * ratio);
+        float thumbR = Theme.Scale(dragging || hovered ? 8 : 7, dpi);
+        if (Focused || dragging || hovered)
+        {
+            float haloR = thumbR + 3.5f;
+            using var halo = new SolidBrush(Color.FromArgb(52, p.Accent));
+            g.FillEllipse(halo, thumbX - haloR, Height / 2f - haloR, haloR * 2f, haloR * 2f);
+        }
+        using var thumbBrush = new SolidBrush(p.Card);
+        using var thumbRing = new Pen(p.Accent, 2.2f);
+        g.FillEllipse(thumbBrush, thumbX - thumbR, Height / 2f - thumbR, thumbR * 2f, thumbR * 2f);
+        g.DrawEllipse(thumbRing, thumbX - thumbR, Height / 2f - thumbR, thumbR * 2f, thumbR * 2f);
+    }
+}
+
+/// <summary>Click-through dimming overlay shown over the parent window while a dropdown popup is open.</summary>
 internal static class PopupScrim
 {
     private static ScrimForm? scrim;
@@ -1009,6 +1157,249 @@ internal sealed class StatusPill : Control
         int textLeft = (int)(Height * 0.72f);
         TextRenderer.DrawText(g, label, font, new Rectangle(textLeft, 0, Math.Max(20, Width - textLeft - 8), Height), p.TextPrimary,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+    }
+}
+
+/// <summary>Modern dark/light/leaf themed dropdown control replacing legacy Win32 ComboBox.</summary>
+internal sealed class ModernDropdown : Control
+{
+    private readonly List<SoundTrack> items = [];
+    private readonly ToolStripDropDown dropDown;
+    private readonly DropdownListPanel listPanel;
+    private readonly WheelForwardFilter wheelFilter;
+    private int selectedIndex = -1;
+    private int dpi = 96;
+    private bool hovered;
+    private bool wheelFilterAttached;
+    private long lastClosedTick;
+
+    internal IReadOnlyList<SoundTrack> Items => items;
+    internal int SelectedIndex => selectedIndex;
+    internal SoundTrack? SelectedItem => selectedIndex >= 0 && selectedIndex < items.Count ? items[selectedIndex] : null;
+
+    internal event EventHandler? SelectedIndexChanged;
+
+    public ModernDropdown()
+    {
+        DoubleBuffered = true;
+        TabStop = true;
+        AccessibleRole = AccessibleRole.ComboBox;
+        AccessibleName = "Warning sound";
+        Cursor = Cursors.Hand;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+
+        listPanel = new DropdownListPanel(this);
+        wheelFilter = new WheelForwardFilter(listPanel);
+        var host = new ToolStripControlHost(listPanel)
+        {
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+            AutoSize = false
+        };
+        dropDown = new ToolStripDropDown
+        {
+            Padding = Padding.Empty,
+            Margin = Padding.Empty,
+            AutoClose = true,
+            DropShadowEnabled = true
+        };
+        dropDown.Items.Add(host);
+        dropDown.Opened += (_, _) => Theme.ApplyRoundedCorners(dropDown.Handle);
+        dropDown.Closed += (_, _) =>
+        {
+            DetachWheelFilter();
+            PopupScrim.Hide(this);
+            lastClosedTick = Environment.TickCount64;
+            Invalidate();
+        };
+    }
+
+    internal void SetScale(int targetDpi)
+    {
+        dpi = targetDpi;
+        UpdateListSize();
+        Invalidate();
+    }
+
+    internal void SetItems(IReadOnlyList<SoundTrack> newItems, int newSelectedIndex)
+    {
+        items.Clear();
+        items.AddRange(newItems);
+        selectedIndex = items.Count > 0 ? Math.Clamp(newSelectedIndex, 0, items.Count - 1) : -1;
+        UpdateListSize();
+        Invalidate();
+    }
+
+    internal void SelectIndex(int index)
+    {
+        if (index < 0 || index >= items.Count) return;
+        bool changed = index != selectedIndex;
+        selectedIndex = index;
+        dropDown.Close();
+        Invalidate();
+        if (changed) SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private int RowHeight => Theme.Scale(34, dpi);
+    private int HeaderHeight => Theme.Scale(32, dpi);
+
+    private void UpdateListSize()
+    {
+        int bodyHeight = Math.Max(RowHeight + 12, Math.Min(Theme.Scale(246, dpi), items.Count * RowHeight + 12));
+        int totalHeight = HeaderHeight + bodyHeight + 4;
+        int width = Math.Max(Theme.Scale(340, dpi), Width);
+        listPanel.SyncLayout(width, totalHeight);
+        if (dropDown.Items.Count > 0) dropDown.Items[0].Size = listPanel.Size;
+    }
+
+    private void AttachWheelFilter()
+    {
+        if (wheelFilterAttached) return;
+        Application.AddMessageFilter(wheelFilter);
+        wheelFilterAttached = true;
+    }
+
+    private void DetachWheelFilter()
+    {
+        if (!wheelFilterAttached) return;
+        Application.RemoveMessageFilter(wheelFilter);
+        wheelFilterAttached = false;
+    }
+
+    protected override void OnMouseEnter(EventArgs e) { hovered = true; Invalidate(); base.OnMouseEnter(e); }
+    protected override void OnMouseLeave(EventArgs e) { hovered = false; Invalidate(); base.OnMouseLeave(e); }
+
+    protected override void OnMouseClick(MouseEventArgs e)
+    {
+        Focus();
+        if (e.Button == MouseButtons.Left && items.Count > 0 && Environment.TickCount64 - lastClosedTick > 180)
+            ToggleDropDown();
+        base.OnMouseClick(e);
+    }
+
+    protected override bool IsInputKey(Keys keyData) =>
+        keyData is Keys.Up or Keys.Down or Keys.Enter or Keys.Space || base.IsInputKey(keyData);
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (items.Count == 0) { base.OnKeyDown(e); return; }
+        switch (e.KeyCode)
+        {
+            case Keys.Down: SelectIndex(Math.Min(items.Count - 1, selectedIndex + 1)); e.Handled = true; break;
+            case Keys.Up: SelectIndex(Math.Max(0, selectedIndex - 1)); e.Handled = true; break;
+            case Keys.Space or Keys.Enter: ToggleDropDown(); e.Handled = true; break;
+            default: base.OnKeyDown(e); break;
+        }
+    }
+
+    private void ToggleDropDown()
+    {
+        if (dropDown.Visible) { dropDown.Close(); return; }
+        dropDown.BackColor = Theme.Current.PopupBg;
+        UpdateListSize();
+        listPanel.EnsureVisible(selectedIndex);
+        listPanel.HoverIndex = selectedIndex;
+        AttachWheelFilter();
+        PopupScrim.ShowOver(FindForm(), this);
+        dropDown.Show(this, new Point(0, Height + 4));
+        Theme.ApplyRoundedCorners(dropDown.Handle);
+        Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+        var p = Theme.Current;
+        g.Clear(Parent?.BackColor ?? p.Card);
+
+        var rect = new RectangleF(0.5f, 0.5f, Math.Max(1, Width - 2), Math.Max(1, Height - 2));
+        using var path = Theme.RoundedRect(rect, 8f);
+        using var fill = new SolidBrush(hovered || dropDown.Visible ? p.CardHover : p.Input);
+        using var border = new Pen(dropDown.Visible || Focused ? p.Accent : p.InputBorder, dropDown.Visible ? 1.4f : 1f);
+        g.FillPath(fill, path);
+        g.DrawPath(border, path);
+
+        // Small speaker icon on left
+        int iconPad = Theme.Scale(12, dpi);
+        float cy = Height / 2f;
+        using (var spk = new Pen(p.Accent, 1.5f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+        {
+            g.DrawPolygon(spk, [
+                new PointF(iconPad, cy - 2f),
+                new PointF(iconPad + 3f, cy - 2f),
+                new PointF(iconPad + 6.5f, cy - 5f),
+                new PointF(iconPad + 6.5f, cy + 5f),
+                new PointF(iconPad + 3f, cy + 2f),
+                new PointF(iconPad, cy + 2f)
+            ]);
+            g.DrawArc(spk, iconPad + 6.5f, cy - 3.5f, 4f, 7f, -65f, 130f);
+        }
+
+        string text = SelectedItem?.Name ?? "No warning track";
+        int textLeft = iconPad + Theme.Scale(18, dpi);
+        int textRight = Width - Theme.Scale(28, dpi);
+        TextRenderer.DrawText(g, text, Font, new Rectangle(textLeft, 0, Math.Max(20, textRight - textLeft), Height), p.TextPrimary,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+        float cx = Width - Theme.Scale(16, dpi);
+        using var chev = new Pen(p.Accent, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        if (dropDown.Visible)
+            g.DrawLines(chev, [new PointF(cx - 4f, cy + 2f), new PointF(cx, cy - 2.5f), new PointF(cx + 4f, cy + 2f)]);
+        else
+            g.DrawLines(chev, [new PointF(cx - 4f, cy - 2f), new PointF(cx, cy + 2.5f), new PointF(cx + 4f, cy - 2f)]);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            DetachWheelFilter();
+            PopupScrim.Hide(this);
+            dropDown.Dispose();
+            listPanel.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private sealed class DropdownListPanel(ModernDropdown owner) : PopupScrollPanel
+    {
+        protected override int ItemCount => owner.items.Count;
+        protected override int RowHeight => owner.RowHeight;
+        protected override int HeaderHeight => owner.HeaderHeight;
+        protected override int Dpi => owner.dpi;
+        protected override string HeaderTitle => $"Select warning sound ({owner.items.Count})";
+        protected override int SelectedIndex => owner.selectedIndex;
+
+        protected override void OnItemActivated(int index) => owner.SelectIndex(index);
+
+        protected override void PaintRow(Graphics g, int index, Rectangle rowRect, bool selected, bool hovered)
+        {
+            var p = Theme.Current;
+            var itemRect = new Rectangle(rowRect.X, rowRect.Y + 2, rowRect.Width, Math.Max(16, rowRect.Height - 4));
+            using var path = Theme.RoundedRect(itemRect, 7f);
+            using (var fill = new SolidBrush(selected ? p.PopupItemSelected : hovered ? p.PopupItemHover : p.PopupItemBg))
+                g.FillPath(fill, path);
+
+            if (selected || hovered)
+            {
+                using var border = new Pen(selected ? p.Accent : p.PopupItemBorder, selected ? 1.3f : 1f);
+                g.DrawPath(border, path);
+            }
+
+            var textRect = new Rectangle(itemRect.X + 12, itemRect.Y, Math.Max(40, itemRect.Width - 38), itemRect.Height);
+            TextRenderer.DrawText(g, owner.items[index].Name, owner.Font, textRect, selected ? p.Accent : p.TextPrimary,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+
+            if (selected)
+            {
+                float cx = itemRect.Right - 14f;
+                float cy = itemRect.Y + itemRect.Height / 2f;
+                using var check = new Pen(p.Accent, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+                g.DrawLines(check, [new PointF(cx - 4f, cy), new PointF(cx - 1f, cy + 3.5f), new PointF(cx + 5f, cy - 3.5f)]);
+            }
+        }
     }
 }
 
