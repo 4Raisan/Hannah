@@ -196,3 +196,166 @@ internal sealed class PinTracker
         lastSeen = TimeSpan.MinValue;
     }
 }
+
+internal sealed record HannahSettings(
+    string? WarningSound,
+    int WarningVolume,
+    string? PortalLocation,
+    bool ActivityLogExpanded,
+    ThemeMode Theme);
+
+internal sealed record CaptureSourceItem(string Id, string Title, string Kind, string? Resolution = null)
+{
+    public override string ToString() => string.IsNullOrEmpty(Resolution) ? $"{Kind} · {Title}" : $"{Kind} · {Title} ({Resolution})";
+}
+
+internal sealed record SoundTrackItem(string Name, string? FilePath)
+{
+    public override string ToString() => Name;
+}
+
+internal static class DesktopConfig
+{
+    internal static string AppDataDir
+    {
+        get
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                return Path.Combine(home, "Library", "Application Support", "Hannah");
+            }
+            if (OperatingSystem.IsLinux())
+            {
+                string? xdg = Environment.GetEnvironmentVariable("XDG_DATA_HOME");
+                string baseDir = !string.IsNullOrWhiteSpace(xdg)
+                    ? xdg
+                    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+                return Path.Combine(baseDir, "hannah");
+            }
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Hannah");
+        }
+    }
+
+    internal static string DefaultSettingsPath => Path.Combine(AppDataDir, "settings.txt");
+    internal static string DefaultLogPath => Path.Combine(AppDataDir, "activity-log.txt");
+
+    internal static HannahSettings LoadSettings(string? path = null)
+    {
+        string target = path ?? DefaultSettingsPath;
+        string? sound = null;
+        int volume = 100;
+        string? portal = null;
+        bool expanded = false;
+        ThemeMode theme = ThemeMode.Dark;
+        try
+        {
+            if (!File.Exists(target)) return new(sound, volume, portal, expanded, theme);
+            foreach (var raw in File.ReadAllLines(target))
+            {
+                string line = raw.Trim();
+                if (line.StartsWith("WarningSound=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string val = line["WarningSound=".Length..].Trim();
+                    sound = val.Equals("BUILTIN", StringComparison.OrdinalIgnoreCase) ? "" : (File.Exists(val) ? val : null);
+                }
+                else if (line.StartsWith("WarningVolume=", StringComparison.OrdinalIgnoreCase) &&
+                         int.TryParse(line["WarningVolume=".Length..].Trim(), out int vol))
+                {
+                    volume = Math.Clamp(vol, 0, 100);
+                }
+                else if (line.StartsWith("AttendOnLocation=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string val = line["AttendOnLocation=".Length..].Trim();
+                    if (!string.IsNullOrWhiteSpace(val)) portal = val;
+                }
+                else if (line.StartsWith("PortalLocation=", StringComparison.OrdinalIgnoreCase))
+                {
+                    string val = line["PortalLocation=".Length..].Trim();
+                    if (!string.IsNullOrWhiteSpace(val)) portal = val;
+                }
+                else if (line.StartsWith("ActivityLogExpanded=", StringComparison.OrdinalIgnoreCase) &&
+                         bool.TryParse(line["ActivityLogExpanded=".Length..].Trim(), out bool exp))
+                {
+                    expanded = exp;
+                }
+                else if (line.StartsWith("Theme=", StringComparison.OrdinalIgnoreCase) &&
+                         Enum.TryParse<ThemeMode>(line["Theme=".Length..].Trim(), ignoreCase: true, out var parsedTheme))
+                {
+                    theme = parsedTheme;
+                }
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        return new(sound, volume, portal, expanded, theme);
+    }
+
+    internal static void SaveSettings(HannahSettings settings, string? path = null)
+    {
+        string target = path ?? DefaultSettingsPath;
+        try
+        {
+            string? dir = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var lines = new List<string>
+            {
+                $"WarningSound={(settings.WarningSound is "" ? "BUILTIN" : settings.WarningSound ?? "")}",
+                $"WarningVolume={Math.Clamp(settings.WarningVolume, 0, 100)}",
+                $"PortalLocation={settings.PortalLocation ?? ""}",
+                $"ActivityLogExpanded={(settings.ActivityLogExpanded ? "true" : "false")}",
+                $"Theme={settings.Theme}"
+            };
+            File.WriteAllLines(target, lines);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+}
+
+internal sealed class ActivityLogStore
+{
+    private readonly object sync = new();
+    private readonly string path;
+    internal event Action<string>? EntryAdded;
+
+    internal ActivityLogStore(string? customPath = null) => path = customPath ?? DesktopConfig.DefaultLogPath;
+
+    internal List<string> LoadRecent(int maxLines = 80)
+    {
+        lock (sync)
+        {
+            try
+            {
+                if (!File.Exists(path)) return [];
+                return File.ReadAllLines(path).TakeLast(Math.Max(1, maxLines)).ToList();
+            }
+            catch { return []; }
+        }
+    }
+
+    internal void Record(string message, string level = "INFO")
+    {
+        string clean = (message ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+        if (clean.Length == 0) return;
+        string entry = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{level}] {clean}";
+        lock (sync)
+        {
+            try
+            {
+                string? dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.AppendAllText(path, entry + Environment.NewLine);
+            }
+            catch { }
+        }
+        EntryAdded?.Invoke(entry);
+    }
+
+    internal void Clear()
+    {
+        lock (sync)
+        {
+            try { if (File.Exists(path)) File.Delete(path); }
+            catch { }
+        }
+    }
+}
