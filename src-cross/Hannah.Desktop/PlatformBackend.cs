@@ -144,6 +144,84 @@ internal static class PlatformBackend
         }
     }
 
+    internal static SKBitmap? CapturePrimaryScreen()
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), $"hannah-cap-{Guid.NewGuid():N}.png");
+        try
+        {
+            bool ok = OperatingSystem.IsMacOS()
+                ? RunToolSync("screencapture", ["-x", tmp])
+                : OperatingSystem.IsLinux() && (RunToolSync("grim", [tmp]) || RunToolSync("scrot", [tmp]) || RunToolSync("gnome-screenshot", ["-f", tmp]));
+            if (!ok || !File.Exists(tmp)) return null;
+            using var stream = File.OpenRead(tmp);
+            return SKBitmap.Decode(stream);
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
+    }
+
+    internal static (bool HasQr, string? Otp, string? Pin) ProbeImage(SKBitmap bitmap)
+    {
+        bool hasQr = DecodeQr(bitmap) != null;
+        string? text = RunOcrOnBitmap(bitmap);
+        if (string.IsNullOrWhiteSpace(text)) return (hasQr, null, null);
+        var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        string? otp = RecognitionParser.ExtractCode(lines, "OTP", 4);
+        string? pin = RecognitionParser.ExtractCode(lines, "Verification", 2);
+        return (hasQr, otp, pin);
+    }
+
+    internal static string? DecodeQr(SKBitmap bitmap)
+    {
+        using var rgba = bitmap.Copy(SKColorType.Rgba8888);
+        if (rgba == null) return null;
+        var bytes = rgba.GetPixelSpan().ToArray();
+        var lum = new RGBLuminanceSource(bytes, rgba.Width, rgba.Height, RGBLuminanceSource.BitmapFormat.RGBA32);
+        var reader = new BarcodeReaderGeneric { Options = new DecodingOptions { TryHarder = true, PossibleFormats = [BarcodeFormat.QR_CODE] } };
+        return reader.Decode(lum)?.Text;
+    }
+
+    internal static SKBitmap CreateTestQrBitmap(string payload)
+    {
+        var writer = new BarcodeWriterPixelData
+        {
+            Format = BarcodeFormat.QR_CODE,
+            Options = new EncodingOptions { Width = 220, Height = 220, Margin = 2 }
+        };
+        var pixelData = writer.Write(payload);
+        var bmp = new SKBitmap(pixelData.Width, pixelData.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+        Marshal.Copy(pixelData.Pixels, 0, bmp.GetPixels(), pixelData.Pixels.Length);
+        return bmp;
+    }
+
+    private static string? RunOcrOnBitmap(SKBitmap bitmap)
+    {
+        string tmp = Path.Combine(Path.GetTempPath(), $"hannah-ocr-{Guid.NewGuid():N}.png");
+        try
+        {
+            using (var image = SKImage.FromBitmap(bitmap))
+            using (var data = image.Encode(SKEncodedImageFormat.Png, 100))
+            using (var fs = File.Create(tmp))
+                data.SaveTo(fs);
+
+            if (OperatingSystem.IsLinux())
+                return RunToolStdout("tesseract", tmp, "stdout", "--psm", "6");
+
+            if (OperatingSystem.IsMacOS())
+            {
+                string? tesseractOut = RunToolStdout("tesseract", tmp, "stdout", "--psm", "6");
+                if (!string.IsNullOrWhiteSpace(tesseractOut)) return tesseractOut;
+            }
+            return null;
+        }
+        finally
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+        }
+    }
+
     private static bool RunToolSync(string exe, string[] args)
     {
         try
@@ -172,4 +250,18 @@ internal static class PlatformBackend
         catch { return false; }
     }
 
+    private static string? RunToolStdout(string exe, params string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var proc = Process.Start(psi);
+            if (proc == null) return null;
+            string outText = proc.StandardOutput.ReadToEnd();
+            proc.WaitForExit(5000);
+            return proc.ExitCode == 0 ? outText : null;
+        }
+        catch { return null; }
+    }
 }
