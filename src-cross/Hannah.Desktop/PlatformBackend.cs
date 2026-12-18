@@ -96,4 +96,80 @@ internal static class PlatformBackend
         catch { }
     }
 
+    internal static async Task<bool> PlayWarningAsync(string? filePath, int volumePercent, CancellationToken ct)
+    {
+        double gain = AudioSynth.VolumeGain(volumePercent);
+        if (gain <= 0) return true;
+
+        string? tempWav = null;
+        try
+        {
+            string targetFile;
+            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+            {
+                targetFile = filePath;
+            }
+            else
+            {
+                tempWav = Path.Combine(Path.GetTempPath(), $"hannah-alert-{Guid.NewGuid():N}.wav");
+                await File.WriteAllBytesAsync(tempWav, AudioSynth.CreateAlertWav(gain), ct).ConfigureAwait(false);
+                targetFile = tempWav;
+            }
+
+            if (OperatingSystem.IsMacOS())
+                return await RunToolAsync("afplay", ["-v", gain.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture), targetFile], ct);
+
+            if (OperatingSystem.IsLinux())
+            {
+                foreach (var (tool, args) in new (string, string[])[]
+                {
+                    ("paplay", [targetFile]),
+                    ("aplay", ["-q", targetFile]),
+                    ("ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet", targetFile]),
+                    ("mpv", ["--no-video", "--really-quiet", targetFile])
+                })
+                {
+                    if (await RunToolAsync(tool, args, ct)) return true;
+                }
+                return false;
+            }
+            return false;
+        }
+        finally
+        {
+            if (tempWav != null && File.Exists(tempWav))
+            {
+                try { File.Delete(tempWav); } catch { }
+            }
+        }
+    }
+
+    private static bool RunToolSync(string exe, string[] args)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var proc = Process.Start(psi);
+            if (proc == null) return false;
+            proc.WaitForExit(5000);
+            return proc.ExitCode == 0;
+        }
+        catch { return false; }
+    }
+
+    private static async Task<bool> RunToolAsync(string exe, string[] args, CancellationToken ct)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            foreach (var a in args) psi.ArgumentList.Add(a);
+            using var proc = Process.Start(psi);
+            if (proc == null) return false;
+            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+            return proc.ExitCode == 0;
+        }
+        catch { return false; }
+    }
+
 }
