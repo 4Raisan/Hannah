@@ -9,5 +9,11 @@ Release/**/*.exe
 Release/**/*.zip
 Release/**/*.dll
 Release/**/*.json
+Release/**/*.deb
+Release/**/*.tar.gz
+Release/**/Hannah-Linux-Portable-x64
 Release/**/portable.flag
 Release/**/runtime/
+
+Release/**/Hannah-*-Portable
+Release/**/*.pkg
