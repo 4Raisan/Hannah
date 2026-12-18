@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" role="img" aria-labelledby="title desc">
+  <title id="title">Hannah Architecture</title>
+  <desc id="desc">Video frames from Zoom, Displays, or VLC pass through occlusion-proof Windows Graphics Capture or PrintWindow fallback into Windows OCR and ZXing QR decoding. A freshness gate confirms live code rollover across two frames, waits safely for location settle, and drives browser submission via Windows UI Automation. Warning audio plays natively via Windows Media Foundation if manual intervention is needed. Startup version checks contact GitHub Releases over HTTPS without sending user data.</desc>
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#091114"/>
+      <stop offset="100%" stop-color="#0D1917"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8" fill="none" stroke="#00E676" stroke-width="1.8" stroke-linejoin="round"/>
+    </marker>
+    <marker id="cyanArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8" fill="none" stroke="#22D3EE" stroke-width="1.8" stroke-linejoin="round"/>
+    </marker>
+
+    <symbol id="icon-screen" viewBox="0 0 64 64">
+      <rect x="6" y="10" width="52" height="36" rx="5" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M22 54h20M32 46v8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      <path d="M26 22l14 6-14 6z" fill="currentColor"/>
+    </symbol>
+    <symbol id="icon-capture" viewBox="0 0 64 64">
+      <path d="M22 10H14a4 4 0 0 0-4 4v8M42 10h8a4 4 0 0 1 4 4v8M10 42v8a4 4 0 0 0 4 4h8M54 42v8a4 4 0 0 1-4 4h-8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+      <rect x="20" y="21" width="24" height="22" rx="3" fill="none" stroke="currentColor" stroke-width="2.6"/>
+      <line x1="16" y1="32" x2="48" y2="32" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-vision" viewBox="0 0 64 64">
+      <rect x="14" y="14" width="36" height="36" rx="6" fill="none" stroke="currentColor" stroke-width="3"/>
+      <rect x="23" y="23" width="18" height="18" rx="3" fill="none" stroke="currentColor" stroke-width="2.4"/>
+      <path d="M22 6v8M32 6v8M42 6v8M22 50v8M32 50v8M42 50v8M6 22h8M6 32h8M6 42h8M50 22h8M50 32h8M50 42h8" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-shield" viewBox="0 0 64 64">
+      <path d="M32 7L54 16v17c0 12-10 21-22 25C20 54 10 45 10 33V16z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M22 32l7 7 14-15" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-browser" viewBox="0 0 64 64">
+      <rect x="8" y="12" width="48" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M8 24h48M18 18h2M26 18h2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+      <path d="M21 37h22M21 44h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-clock" viewBox="0 0 64 64">
+      <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M32 19v14l9 6" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="icon-bell" viewBox="0 0 64 64">
+      <path d="M18 40c0-10 4-20 14-20s14 10 14 20l4 6H14z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M27 51a5 5 0 0 0 10 0M32 14v6" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="icon-lock" viewBox="0 0 64 64">
+      <rect x="16" y="28" width="32" height="24" rx="5" fill="none" stroke="currentColor" stroke-width="3"/>
+      <path d="M22 28v-6a10 10 0 0 1 20 0v6" fill="none" stroke="currentColor" stroke-width="3"/>
+      <circle cx="32" cy="40" r="3" fill="currentColor"/>
+    </symbol>
+  </defs>
+
+  <rect x="1" y="1" width="1198" height="758" rx="18" fill="url(#bgGrad)" stroke="#1F4D3A" stroke-width="2"/>
+
+  <g font-family="Segoe UI, Inter, Arial, sans-serif" fill="#F8FAFC">
+    <!-- Header -->
+    <text x="56" y="60" font-size="28" font-weight="700" fill="#FFFFFF">Hannah Architecture</text>
+    <text x="56" y="90" font-size="15.5" font-weight="600" fill="#2EE59D">Focus on the lecture. Hannah handles attendance.</text>
+
+    <!-- Fallback Callout Card -->
+    <rect x="488" y="38" width="656" height="68" rx="12" fill="#102124" stroke="#22D3EE" stroke-opacity="0.45" stroke-width="1.5"/>
+    <text x="510" y="66" font-size="16" font-weight="600" fill="#E0F2FE">PrintWindow &amp; Display Fallback · Occlusion-Proof</text>
+    <text x="510" y="90" font-size="13" fill="#CBD5E1">WGC captures occluded windows; blank frames switch to PrintWindow automatically.</text>
+    <path d="M 326 176 V 134 H 612 V 112" fill="none" stroke="#00E676" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+
+    <!-- Main Runtime Pipeline -->
+    <use href="#icon-screen" x="80" y="182" width="72" height="72" color="#00FF87"/>
+    <text x="116" y="288" text-anchor="middle" font-size="18.5" font-weight="600">Lecture Source</text>
+    <text x="116" y="313" text-anchor="middle" font-size="13.5" fill="#CBD5E1">Zoom · Display · VLC</text>
+    <path d="M 168 218 H 264" stroke="#00E676" stroke-width="2.2" marker-end="url(#arrow)"/>
+
+    <use href="#icon-capture" x="290" y="182" width="72" height="72" color="#00E676"/>
+    <text x="326" y="288" text-anchor="middle" font-size="18.5" font-weight="600">Capture Layer</text>
+    <text x="326" y="313" text-anchor="middle" font-size="13.5" fill="#CBD5E1">WGC · WindowCapture.cs</text>
+    <path d="M 380 218 H 458" stroke="#00E676" stroke-width="2.2" marker-end="url(#arrow)"/>
+
+    <use href="#icon-vision" x="480" y="182" width="72" height="72" color="#22D3EE"/>
+    <text x="516" y="288" text-anchor="middle" font-size="18.5" font-weight="600">OCR &amp; QR</text>
+    <text x="516" y="313" text-anchor="middle" font-size="13.5" fill="#CBD5E1">Windows OCR · Tesseract · ZXing</text>
+    <path d="M 570 218 H 644" stroke="#22D3EE" stroke-width="2.2" marker-end="url(#cyanArrow)"/>
+
+    <!-- Core Emblem -->
+    <rect x="668" y="178" width="80" height="80" rx="20" fill="#000000" stroke="#00FF87" stroke-width="2.2"/>
+    <circle cx="708" cy="218" r="28" fill="none" stroke="#FFFFFF" stroke-width="3"/>
+    <path d="M708 197 L726 229 Q727 232 724 232 H692 Q689 232 690 229 Z" fill="#FFFFFF"/>
+    <text x="708" y="288" text-anchor="middle" font-size="18.5" font-weight="600">Freshness Gate</text>
+    <text x="708" y="313" text-anchor="middle" font-size="13.5" fill="#CBD5E1">PinTracker · AttendanceRun.cs</text>
+
+    <!-- Branching Connector -->
+    <path d="M 762 218 H 816 M 816 144 V 292 M 816 144 H 856 M 816 218 H 856 M 816 292 H 856" fill="none" stroke="#00E676" stroke-width="2.2"/>
+    <circle cx="856" cy="144" r="3.5" fill="#00FF87"/>
+    <circle cx="856" cy="218" r="3.5" fill="#22D3EE"/>
+    <circle cx="856" cy="292" r="3.5" fill="#FBBF24"/>
+
+    <!-- Target Branches -->
+    <use href="#icon-browser" x="872" y="122" width="44" height="44" color="#00FF87"/>
+    <text x="932" y="142" font-size="16.5" font-weight="600">UI Automation Portal</text>
+    <text x="932" y="162" font-size="13" fill="#CBD5E1">Cached snapshot fill &amp; submit</text>
+
+    <use href="#icon-clock" x="872" y="196" width="44" height="44" color="#22D3EE"/>
+    <text x="932" y="216" font-size="16.5" font-weight="600">Location &amp; Rollover Sync</text>
+    <text x="932" y="236" font-size="13" fill="#CBD5E1">&gt;= 5 s settle · mid-flow resume</text>
+
+    <use href="#icon-bell" x="872" y="270" width="44" height="44" color="#FBBF24"/>
+    <text x="932" y="290" font-size="16.5" font-weight="600">Native Audio Alert</text>
+    <text x="932" y="310" font-size="13" fill="#CBD5E1">WMF / PulseAudio / afplay fallback</text>
+
+    <!-- In-Memory Frame Flow Loop -->
+    <path d="M 326 338 V 378 H 964 V 330" fill="none" stroke="#22D3EE" stroke-width="1.8" stroke-dasharray="5 5"/>
+    <rect x="448" y="364" width="380" height="28" rx="6" fill="#0A1417"/>
+    <text x="638" y="383" text-anchor="middle" font-size="13.5" font-weight="600" fill="#22D3EE">All frames process in memory · zero screenshots written to disk</text>
+
+    <path d="M 56 426 H 1144" stroke="#1F4D3A" stroke-width="1.5"/>
+
+    <!-- Three Pillars -->
+    <use href="#icon-lock" x="56" y="454" width="34" height="34" color="#00FF87"/>
+    <text x="104" y="470" font-size="15.5" font-weight="600">Private by design</text>
+    <text x="104" y="493" font-size="13.5" fill="#CBD5E1">OCR, QR &amp; browser automation run locally.</text>
+
+    <use href="#icon-shield" x="430" y="454" width="34" height="34" color="#22D3EE"/>
+    <text x="478" y="470" font-size="15.5" font-weight="600">Transient UIA resilience</text>
+    <text x="478" y="493" font-size="13.5" fill="#CBD5E1">Eager snapshots avoid navigation COMException.</text>
+
+    <use href="#icon-bell" x="832" y="454" width="34" height="34" color="#A78BFA"/>
+    <text x="880" y="470" font-size="15.5" font-weight="600">Zero-FFmpeg &amp; cross-platform</text>
+    <text x="880" y="493" font-size="13.5" fill="#CBD5E1">Native OS audio + Windows / Linux / macOS builds.</text>
+
+    <path d="M 56 528 H 1144" stroke="#1F4D3A" stroke-width="1.5"/>
+
+    <!-- Release Update Pipeline -->
+    <text x="56" y="564" font-size="18" font-weight="600" fill="#00FF87">Release updates · separate from capture</text>
+
+    <g fill="#102124" stroke="#275B47" stroke-width="1.5">
+      <rect x="56" y="586" width="234" height="92" rx="12"/>
+      <rect x="338" y="586" width="234" height="92" rx="12"/>
+      <rect x="620" y="586" width="234" height="92" rx="12"/>
+      <rect x="902" y="586" width="242" height="92" rx="12"/>
+    </g>
+
+    <g font-size="15.5" font-weight="600" text-anchor="middle" fill="#FFFFFF">
+      <text x="173" y="616">GitHub Releases</text>
+      <text x="455" y="616">Startup Version Check</text>
+      <text x="737" y="616">Footer Edge Notice</text>
+      <text x="1023" y="616">Manual Download</text>
+    </g>
+    <g font-size="13" fill="#CBD5E1" text-anchor="middle">
+      <text x="173" y="640">Latest stable release tag</text>
+      <text x="173" y="660">Drafts &amp; prereleases excluded</text>
+      <text x="455" y="640">HTTPS API · 5 s timeout</text>
+      <text x="455" y="660">Compares remote &gt; local version</text>
+      <text x="737" y="640">Reveals Update button at bottom</text>
+      <text x="737" y="660">Alongside ★ Star on GitHub</text>
+      <text x="1023" y="640">Opens GitHub Releases in browser</text>
+      <text x="1023" y="660">Portable or Installer packages</text>
+    </g>
+
+    <g stroke="#00E676" stroke-width="2.2" marker-end="url(#arrow)">
+      <path d="M 294 632 H 332"/>
+      <path d="M 576 632 H 614"/>
+      <path d="M 858 632 H 896"/>
+    </g>
+
+    <text x="56" y="716" font-size="13.5" fill="#2EE59D">No capture frames, activity logs, or local paths are ever transmitted. Offline checks time out silently without interrupting monitoring.</text>
+  </g>
+</svg>
