@@ -92,3 +92,107 @@ internal static class Themes
         _ => Dark
     };
 }
+
+internal static partial class RecognitionParser
+{
+    private static readonly Regex LabelMatch = new(@"\b(OTP|Verification)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    internal static string? ExtractCode(IReadOnlyList<string> lines, string label, int digits)
+    {
+        var matches = new List<string>();
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var match = Regex.Match(lines[i], $@"\b{Regex.Escape(label)}\b", RegexOptions.IgnoreCase);
+            if (!match.Success) continue;
+
+            string sameLine = NormalizeDigits(lines[i][(match.Index + match.Length)..]);
+            AddDigitMatches(sameLine, digits, matches);
+
+            if (i + 1 < lines.Count && !LabelMatch.IsMatch(lines[i + 1]))
+            {
+                string nextLine = NormalizeDigits(lines[i + 1]);
+                AddDigitMatches(nextLine, digits, matches);
+            }
+        }
+        return matches.Count == 1 ? matches[0] : null;
+    }
+
+    private static string NormalizeDigits(string input)
+    {
+        var sb = new StringBuilder(input.Length);
+        foreach (char ch in input)
+        {
+            sb.Append(ch switch
+            {
+                'ø' or 'Ø' => '0',
+                'o' or 'O' => '0',
+                _ => ch
+            });
+        }
+        return sb.ToString();
+    }
+
+    private static void AddDigitMatches(string text, int digits, List<string> target)
+    {
+        // Collapse spaces only between digits (e.g. "0 9 4 6" -> "0946")
+        string collapsed = Regex.Replace(text, @"(?<=\d)\s+(?=\d)", "");
+        foreach (Match m in Regex.Matches(collapsed, $@"(?<!\d)\d{{{digits}}}(?!\d)"))
+        {
+            if (!target.Contains(m.Value))
+                target.Add(m.Value);
+        }
+    }
+}
+
+internal sealed class PinTracker
+{
+    private string? baseline;
+    private string? candidate;
+    private int stableCount;
+    private TimeSpan? rolloverAt;
+    private TimeSpan lastSeen = TimeSpan.MinValue;
+
+    internal void Observe(string? pin, TimeSpan at)
+    {
+        if (string.IsNullOrEmpty(pin))
+        {
+            Reset();
+            return;
+        }
+        lastSeen = at;
+        if (baseline == null)
+        {
+            baseline = pin;
+            return;
+        }
+        if (pin == baseline && rolloverAt == null)
+            return;
+
+        if (candidate != pin)
+        {
+            candidate = pin;
+            stableCount = 1;
+            rolloverAt = at;
+            return;
+        }
+        stableCount++;
+    }
+
+    internal string? Fresh(TimeSpan at)
+    {
+        if (candidate == null || rolloverAt == null) return null;
+        if (stableCount < 2) return null;
+        if (at - lastSeen > TimeSpan.FromMilliseconds(750)) return null;
+        if (at - rolloverAt.Value > TimeSpan.FromSeconds(3)) return null;
+        return candidate;
+    }
+
+    internal void Reset()
+    {
+        baseline = null;
+        candidate = null;
+        stableCount = 0;
+        rolloverAt = null;
+        lastSeen = TimeSpan.MinValue;
+    }
+}
