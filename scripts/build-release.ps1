@@ -7,6 +7,7 @@ $portableStage = Join-Path $stageRoot "portable"
 $releaseWin = Join-Path $root "Release"
 $version = ([xml](Get-Content $csproj -Raw)).Project.PropertyGroup.Version
 $portableExeDest = Join-Path $releaseWin "Hannah-$version-Windows-x64-Portable.exe"
+$setupExeDest = Join-Path $releaseWin "Hannah-$version-Windows-x64-Setup.exe"
 New-Item -ItemType Directory -Path $portableStage, $releaseWin -Force | Out-Null
 
 # Find .NET 10 SDK
@@ -57,4 +58,19 @@ $builtPortableExe = Join-Path $portableStage "Hannah.exe"
 if (-not (Test-Path $builtPortableExe)) { throw "Missing published portable executable at $builtPortableExe" }
 Copy-Item $builtPortableExe $portableExeDest -Force
 
-Get-Item $portableExeDest
+$isccCandidates = @(
+    "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+    "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+    "$env:LocalAppData\Programs\Inno Setup 6\ISCC.exe"
+)
+$iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $iscc) {
+    $cmd = Get-Command "ISCC.exe" -ErrorAction SilentlyContinue
+    if ($cmd) { $iscc = $cmd.Source }
+}
+if (-not $iscc) { throw "Inno Setup 6 compiler (ISCC.exe) not found. Install JRSoftware.InnoSetup." }
+
+& $iscc (Join-Path $root "installer\Hannah.iss")
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE" }
+
+Get-Item $portableExeDest, $setupExeDest
