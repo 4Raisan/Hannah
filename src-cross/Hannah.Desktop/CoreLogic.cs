@@ -359,3 +359,105 @@ internal sealed class ActivityLogStore
         }
     }
 }
+
+internal static class AudioSynth
+{
+    internal static double VolumeGain(int volumePercent)
+    {
+        int clamped = Math.Clamp(volumePercent, 0, 100);
+        return clamped == 0 ? 0.0 : Math.Pow(clamped / 100.0, 1.5);
+    }
+
+    internal static void ScalePcm16(byte[] pcm, int length, double gain)
+    {
+        if (gain >= 0.999) return;
+        int end = Math.Min(length, pcm.Length) & ~1;
+        for (int i = 0; i < end; i += 2)
+        {
+            short sample = BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i, 2));
+            short scaled = (short)Math.Clamp((int)Math.Round(sample * gain), short.MinValue, short.MaxValue);
+            BinaryPrimitives.WriteInt16LittleEndian(pcm.AsSpan(i, 2), scaled);
+        }
+    }
+
+    internal static byte[] CreateAlertWav(double gain)
+    {
+        const int rate = 22050;
+        const int samples = rate * 2;
+        using var ms = new MemoryStream();
+        using var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
+        bw.Write("RIFF"u8); bw.Write(36 + samples * 2); bw.Write("WAVEfmt "u8);
+        bw.Write(16); bw.Write((short)1); bw.Write((short)1); bw.Write(rate);
+        bw.Write(rate * 2); bw.Write((short)2); bw.Write((short)16);
+        bw.Write("data"u8); bw.Write(samples * 2);
+        for (int i = 0; i < samples; i++)
+        {
+            double t = i / (double)rate % 1.0;
+            double env = Math.Min(1.0, t * 80.0) * Math.Exp(-4.0 * t);
+            double wave = Math.Sin(2 * Math.PI * 82 * t) + 0.55 * Math.Sin(2 * Math.PI * 164 * t) + 0.30 * Math.Sin(2 * Math.PI * 330 * t);
+            short val = (short)Math.Clamp((int)Math.Round(16000 * gain * env * wave), short.MinValue, short.MaxValue);
+            bw.Write(val);
+        }
+        bw.Flush();
+        return ms.ToArray();
+    }
+}
+
+internal static class ReleaseChecker
+{
+    internal const string RepoUrl = "https://github.com/4Raisan/Hannah";
+    internal const string LatestApiUrl = "https://api.github.com/repos/4Raisan/Hannah/releases/latest";
+
+    internal static Version CurrentVersion =>
+        typeof(ReleaseChecker).Assembly.GetName().Version is { } v
+            ? new Version(v.Major, v.Minor, Math.Max(0, v.Build))
+            : new Version(1, 2, 0);
+
+    internal static string CurrentVersionLabel =>
+        $"v{CurrentVersion.Major}.{CurrentVersion.Minor}.{CurrentVersion.Build}";
+
+    internal static bool TryParseReleaseTag(string tag, out Version version)
+    {
+        version = new Version(0, 0, 0);
+        if (string.IsNullOrWhiteSpace(tag)) return false;
+        string cleaned = tag.Trim().TrimStart('v', 'V');
+        int dash = cleaned.IndexOf('-');
+        if (dash > 0) cleaned = cleaned[..dash];
+        if (!Version.TryParse(cleaned, out var parsed)) return false;
+        version = new Version(parsed.Major, parsed.Minor, Math.Max(0, parsed.Build));
+        return true;
+    }
+
+    internal static async Task<(string Tag, string Url)?> CheckForUpdateAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd($"Hannah/{CurrentVersion.Major}.{CurrentVersion.Minor}.{CurrentVersion.Build}");
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+            using var resp = await client.GetAsync(LatestApiUrl, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode) return null;
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True) return null;
+            if (root.TryGetProperty("prerelease", out var p) && p.ValueKind == JsonValueKind.True) return null;
+
+            string? tag = root.TryGetProperty("tag_name", out var t) ? t.GetString()?.Trim() : null;
+            string? url = root.TryGetProperty("html_url", out var u) ? u.GetString()?.Trim() : null;
+            if (string.IsNullOrWhiteSpace(tag) || !TryParseReleaseTag(tag, out var remote) || remote <= CurrentVersion)
+                return null;
+
+            string safeUrl = !string.IsNullOrWhiteSpace(url) && url.StartsWith(RepoUrl, StringComparison.OrdinalIgnoreCase)
+                ? url
+                : $"{RepoUrl}/releases/latest";
+            string label = tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? tag : "v" + tag;
+            return (label, safeUrl);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+}
