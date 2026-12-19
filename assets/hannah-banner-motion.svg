@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="156" viewBox="0 0 680 156" role="img" aria-labelledby="title desc">
+  <title id="title">Hannah</title>
+  <desc id="desc">Hannah — Focus on the lecture. Hannah handles attendance.</desc>
+  <defs>
+    <linearGradient id="tagGradLight" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="55%" stop-color="#00B87A"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+    <linearGradient id="tagGradDark" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#00FF87"/>
+      <stop offset="55%" stop-color="#2EE59D"/>
+      <stop offset="100%" stop-color="#38BDF8"/>
+    </linearGradient>
+    <linearGradient id="pulseGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00FF87"/>
+      <stop offset="100%" stop-color="#00E5FF"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .wordmark { fill: #0F172A; }
+    .tagline { fill: url(#tagGradLight); }
+    .meta { fill: #334155; }
+    @media (prefers-color-scheme: dark) {
+      .wordmark { fill: #FFFFFF; }
+      .tagline { fill: url(#tagGradDark); }
+      .meta { fill: #CBD5E1; }
+    }
+  </style>
+
+  <!-- Official black/white emblem with motion strictly INSIDE the logo -->
+  <g transform="translate(22, 18) scale(0.1171875)">
+    <rect width="1024" height="1024" rx="224" fill="#000000"/>
+
+    <!-- Expanding radar wave starting from the middle behind the triangle -->
+    <circle cx="512" cy="512" r="24" fill="none" stroke="url(#pulseGrad)" stroke-width="26" opacity="0">
+      <animate attributeName="r" values="24;48;392;392" keyTimes="0;0.22;0.84;1" dur="4.8s" repeatCount="indefinite"/>
+      <animate attributeName="opacity" values="0;0;0.95;0.70;0" keyTimes="0;0.20;0.42;0.78;1" dur="4.8s" repeatCount="indefinite"/>
+      <animate attributeName="stroke-width" values="18;32;12;6" keyTimes="0;0.36;0.84;1" dur="4.8s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- Crisp unbroken official outer white ring -->
+    <circle cx="512" cy="512" r="405" fill="none" stroke="#FFFFFF" stroke-width="44"/>
+
+    <!-- Corner brackets flash bright emerald-mint when locked -->
+    <g fill="none" stroke="#FFFFFF" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+      <animate attributeName="stroke" values="#FFFFFF;#00FF87;#FFFFFF;#FFFFFF" keyTimes="0;0.36;0.66;1" dur="4.8s" repeatCount="indefinite"/>
+      <path d="M420 300 H340 Q300 300 300 340 V420"/>
+      <path d="M604 300 H684 Q724 300 724 340 V420"/>
+      <path d="M300 604 V684 Q300 724 340 724 H420"/>
+      <path d="M724 604 V684 Q724 724 684 724 H604"/>
+    </g>
+
+    <!-- Inner upward triangle rotates cleanly inside the brackets -->
+    <g transform="translate(512, 548)">
+      <g>
+        <animateTransform attributeName="transform" type="rotate" values="0;0;360;360" keyTimes="0;0.42;0.74;1" calcMode="spline" keySplines="0.4 0 0.2 1;0.4 0 0.2 1;0.4 0 0.2 1" dur="4.8s" repeatCount="indefinite"/>
+        <g>
+          <animateTransform attributeName="transform" type="scale" values="1;1;0.76;1;1" keyTimes="0;0.38;0.58;0.78;1" dur="4.8s" repeatCount="indefinite"/>
+          <path d="M0 -183 L170 92 Q182 112 158 112 H-158 Q-182 112 -170 92 Z" fill="#FFFFFF"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <!-- Typography lockup -->
+  <text x="172" y="71" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="52" font-weight="800" letter-spacing="-1.2" class="wordmark">Hannah</text>
+  <text x="174" y="106" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="20" font-weight="700" class="tagline">Focus on the lecture. Hannah handles attendance.</text>
+  <text x="174" y="132" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13.5" font-weight="500" class="meta">Local Vision · Live Freshness Gate · Windows · Linux · macOS</text>
+</svg>
