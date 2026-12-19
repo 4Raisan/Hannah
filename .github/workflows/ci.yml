@@ -38,3 +38,21 @@ jobs:
         run: dotnet run --project tests/Rearm -c Release
       - name: Test Mini dependency recovery with local stand-ins
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Mini.Tests.ps1
+
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Install Linux desktop & OCR packages
+        run: sudo apt-get update && sudo apt-get install -y xvfb libfontconfig1 libice6 libsm6 libx11-6 libxext6 libxrandr2 tesseract-ocr
+      - name: Build cross-platform desktop app
+        run: dotnet build src-cross/Hannah.Desktop/Hannah.Desktop.csproj -c Release -r linux-x64
+      - name: Run self-tests
+        run: dotnet run --project src-cross/Hannah.Desktop/Hannah.Desktop.csproj -c Release -- --self-test
+      - name: Run Avalonia GUI smoke test under Xvfb
+        run: xvfb-run -a dotnet run --project src-cross/Hannah.Desktop/Hannah.Desktop.csproj -c Release -- --smoke-gui
