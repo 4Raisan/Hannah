@@ -34,3 +34,7 @@ jobs:
           -p:EnableCompressionInSingleFile=true -o "${{ runner.temp }}/hannah-portable"
       - name: Run automated checks
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/run-checks.ps1
+      - name: Simulate reconnect and three confirmations
+        run: dotnet run --project tests/Rearm -c Release
+      - name: Test Mini dependency recovery with local stand-ins
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Mini.Tests.ps1
