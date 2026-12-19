@@ -18,6 +18,13 @@ internal static class Program
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        if (args is ["--check-dependencies"])
+        {
+            try { _ = new Recognition(); }
+            catch (InvalidOperationException) { Environment.ExitCode = 20; }
+            catch (Exception) { Environment.ExitCode = 21; }
+            return;
+        }
         if (args.Length == 3 && args[0] == "--replay-window")
         {
             var report = args[2];
