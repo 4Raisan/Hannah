@@ -36,6 +36,10 @@ try {
         $env:DOTNET_MULTILEVEL_LOOKUP = "0"
     }
 
+    $miniStage = Join-Path $stageRoot "mini"
+    & $dotnetExe publish $csproj -c Release -r win-x64 --no-self-contained -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -o $miniStage
+    if ($LASTEXITCODE -ne 0) { throw "Mini publish failed" }
+
     Write-Host "=== 3. Publishing offline single-file Windows Portable (all dependencies bundled) ==="
     & $dotnetExe publish $csproj -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true `
@@ -73,4 +77,6 @@ if (-not $iscc) { throw "Inno Setup 6 compiler (ISCC.exe) not found. Install JRS
 & $iscc (Join-Path $root "installer\Hannah.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE" }
 
-Get-Item $portableExeDest, $setupExeDest
+& $iscc /DMini (Join-Path $root "installer\Hannah.iss")
+if ($LASTEXITCODE -ne 0) { throw "Mini compilation failed" }
+Get-Item $portableExeDest, $setupExeDest, (Join-Path $releaseWin "Hannah-$version-Windows-x64-Setup-Mini.exe") | Select-Object Name, Length

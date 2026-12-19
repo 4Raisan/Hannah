@@ -11,13 +11,22 @@ AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
+#ifdef Mini
+PrivilegesRequired=admin
+MinVersion=10.0.19041
+#else
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+#endif
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\Release
+#ifdef Mini
+OutputBaseFilename=Hannah-{#MyAppVersion}-Windows-x64-Setup-Mini
+#else
 OutputBaseFilename=Hannah-{#MyAppVersion}-Windows-x64-Setup
+#endif
 SetupIconFile=..\assets\Hannah.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/fast
@@ -31,7 +40,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
+#ifdef Mini
+Source: "Ensure-Dependencies.ps1"; Flags: dontcopy
+Source: "..\obj\release-staging\mini\Hannah.exe"; DestDir: "{app}"; Flags: ignoreversion
+#else
 Source: "..\obj\release-staging\portable\Hannah.exe"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -39,3 +53,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+#ifdef Mini
+#include "Mini.iss"
+#endif
